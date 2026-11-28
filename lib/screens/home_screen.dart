@@ -33,25 +33,26 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Stack(
         children: [
           const Positioned.fill(child: LiquidCanvasBackground()),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                AppTopBar(isProfileTab: _selectedNavIndex == 3),
-                Expanded(
-                  child: IndexedStack(
-                    index: _selectedNavIndex,
-                    children: const [
-                      _HomeTab(),
-                      TrainsTab(),
-                      SizedBox.shrink(),
-                      ProfileTab(),
-                    ],
-                  ),
-                ),
+          // Content fills the whole screen, scrolls under the glass bars.
+          Positioned.fill(
+            child: IndexedStack(
+              index: _selectedNavIndex,
+              children: const [
+                _HomeTab(),
+                TrainsTab(),
+                SizedBox.shrink(),
+                ProfileTab(),
               ],
             ),
           ),
+          // Frosted-glass top bar floats over content
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: AppTopBar(isProfileTab: _selectedNavIndex == 3),
+          ),
+          // Frosted-glass pill bottom nav bar
           Positioned(
             left: 16,
             right: 16,
@@ -114,9 +115,12 @@ class _HomeTabState extends State<_HomeTab> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final topInset = MediaQuery.viewPaddingOf(context).top;
+    // Top bar height: status bar + 56 dp approx (12+text+12 padding in bar)
+    final topBarHeight = topInset + 56.0;
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 96 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, topBarHeight + 8, 16, 96 + bottomInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -122,10 +122,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
     cardShadowColor: Color.fromRGBO(15, 23, 42, 0.06),
     glassPanelBg: Color.fromRGBO(255, 255, 255, 0.78),
     glassPanelBorder: Color.fromRGBO(255, 255, 255, 0.9),
-    glassPillBg: Color.fromRGBO(255, 255, 255, 0.65),
-    glassPillBorder: Color.fromRGBO(255, 255, 255, 0.85),
-    floatingNavBg: Color.fromRGBO(255, 255, 255, 0.72),
-    floatingNavBorder: Color.fromRGBO(255, 255, 255, 0.88),
+    glassPillBg: Color.fromRGBO(255, 255, 255, 0.30),
+    glassPillBorder: Color.fromRGBO(255, 255, 255, 0.38),
+    floatingNavBg: Color.fromRGBO(255, 255, 255, 0.05),
+    floatingNavBorder: Color.fromRGBO(255, 255, 255, 0.18),
     highlightedWagonBg: Color(0x4DD1FAE5),
   );
 
@@ -148,10 +148,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
     cardShadowColor: Color.fromRGBO(0, 0, 0, 0.35),
     glassPanelBg: Color.fromRGBO(15, 23, 42, 0.76),
     glassPanelBorder: Color.fromRGBO(51, 65, 85, 0.85),
-    glassPillBg: Color.fromRGBO(30, 41, 59, 0.72),
-    glassPillBorder: Color.fromRGBO(71, 85, 105, 0.65),
-    floatingNavBg: Color.fromRGBO(15, 23, 42, 0.82),
-    floatingNavBorder: Color.fromRGBO(71, 85, 105, 0.70),
+    glassPillBg: Color.fromRGBO(30, 41, 59, 0.22),
+    glassPillBorder: Color.fromRGBO(71, 85, 105, 0.22),
+    floatingNavBg: Color.fromRGBO(15, 23, 42, 0.06),
+    floatingNavBorder: Color.fromRGBO(71, 85, 105, 0.15),
     highlightedWagonBg: Color.fromRGBO(6, 78, 59, 0.35),
   );
 

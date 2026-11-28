@@ -26,9 +26,11 @@ class _ProfileTabState extends State<ProfileTab> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final topInset = MediaQuery.viewPaddingOf(context).top;
+    final topBarHeight = topInset + 56.0;
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 112 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, topBarHeight + 8, 16, 112 + bottomInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

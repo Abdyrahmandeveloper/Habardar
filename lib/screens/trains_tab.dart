@@ -118,9 +118,11 @@ class _TrainsTabState extends State<TrainsTab> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final topInset = MediaQuery.viewPaddingOf(context).top;
+    final topBarHeight = topInset + 56.0;
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, 20, 16, 96 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, topBarHeight + 8, 16, 96 + bottomInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -202,6 +202,7 @@ class ThemeTogglePillButton extends StatelessWidget {
 }
 
 /// Shared sticky top app bar (`Demirýol` + theme toggle + status glass pill).
+/// Wrapped in a frosted-glass backdrop so scrolling content shows through.
 class AppTopBar extends StatelessWidget {
   const AppTopBar({
     super.key,
@@ -213,67 +214,90 @@ class AppTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final topPad = MediaQuery.viewPaddingOf(context).top;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            'Demirýol',
-            style: AppTextStyles.headlineTitleLg(
-              color: palette.onSurface,
-              tabular: false,
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          decoration: BoxDecoration(
+            color: palette.isDark
+                ? const Color.fromRGBO(11, 17, 32, 0.12)
+                : const Color.fromRGBO(248, 250, 252, 0.10),
+            border: Border(
+              bottom: BorderSide(
+                color: palette.isDark
+                    ? const Color.fromRGBO(71, 85, 105, 0.15)
+                    : const Color.fromRGBO(255, 255, 255, 0.28),
+                width: 0.6,
+              ),
             ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          padding: EdgeInsets.fromLTRB(16, topPad + 12, 16, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const ThemeTogglePillButton(),
-              const SizedBox(width: 8),
-              GlassContainer(
-                borderRadius: BorderRadius.circular(AppRadii.full),
-                backgroundColor: palette.glassPillBg,
-                borderColor: palette.glassPillBorder,
-                blurSigma: 16,
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.cardShadowColor,
-                    blurRadius: 14,
-                    spreadRadius: -2,
-                    offset: const Offset(0, 4),
+              Text(
+                'Demirýol',
+                style: AppTextStyles.headlineTitleLg(
+                  color: palette.onSurface,
+                  tabular: false,
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ThemeTogglePillButton(),
+                  const SizedBox(width: 8),
+                  GlassContainer(
+                    borderRadius: BorderRadius.circular(AppRadii.full),
+                    backgroundColor: palette.glassPillBg,
+                    borderColor: palette.glassPillBorder,
+                    blurSigma: 16,
+                    boxShadow: [
+                      BoxShadow(
+                        color: palette.cardShadowColor,
+                        blurRadius: 14,
+                        spreadRadius: -2,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isProfileTab
+                              ? Icons.verified_user
+                              : Icons.directions_railway_outlined,
+                          size: 14,
+                          color: isProfileTab
+                              ? palette.secondary
+                              : palette.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          isProfileTab ? 'Verified' : 'Live Seats',
+                          style:
+                              AppTextStyles.labelSm(color: palette.onSurface),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isProfileTab
-                          ? Icons.verified_user
-                          : Icons.directions_railway_outlined,
-                      size: 14,
-                      color: isProfileTab ? palette.secondary : palette.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      isProfileTab ? 'Verified' : 'Live Seats',
-                      style: AppTextStyles.labelSm(color: palette.onSurface),
-                    ),
-                  ],
-                ),
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
 /// Shared floating glassmorphic pill bottom navigation bar.
-class FloatingBottomNavBar extends StatelessWidget {
+/// Selected tab indicator slides smoothly left/right between items.
+class FloatingBottomNavBar extends StatefulWidget {
   const FloatingBottomNavBar({
     super.key,
     required this.selectedIndex,
@@ -283,28 +307,58 @@ class FloatingBottomNavBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelect;
 
+  @override
+  State<FloatingBottomNavBar> createState() => _FloatingBottomNavBarState();
+}
+
+class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  late Animation<double> _indexAnim;
+
   static const _items = [
-    (
-      label: 'Home',
-      icon: Icons.home_outlined,
-      activeIcon: Icons.home,
-    ),
-    (
-      label: 'Trains',
-      icon: Icons.train_outlined,
-      activeIcon: Icons.train,
-    ),
+    (label: 'Home', icon: Icons.home_outlined, activeIcon: Icons.home),
+    (label: 'Trains', icon: Icons.train_outlined, activeIcon: Icons.train),
     (
       label: 'Tickets',
       icon: Icons.confirmation_number_outlined,
       activeIcon: Icons.confirmation_number,
     ),
-    (
-      label: 'Profile',
-      icon: Icons.person_outline,
-      activeIcon: Icons.person,
-    ),
+    (label: 'Profile', icon: Icons.person_outline, activeIcon: Icons.person),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      duration: const Duration(milliseconds: 200),
+      vsync: this,
+    );
+    // Start already at the correct position – no animation on first build.
+    final v = widget.selectedIndex.toDouble();
+    _indexAnim = Tween<double>(begin: v, end: v).animate(
+      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOutCubic),
+    );
+  }
+
+  @override
+  void didUpdateWidget(FloatingBottomNavBar old) {
+    super.didUpdateWidget(old);
+    if (old.selectedIndex != widget.selectedIndex) {
+      // Animate from wherever the pill currently is to the new index.
+      _indexAnim = Tween<double>(
+        begin: _indexAnim.value,
+        end: widget.selectedIndex.toDouble(),
+      ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOutCubic));
+      _ctrl.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -314,7 +368,7 @@ class FloatingBottomNavBar extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadii.full),
       backgroundColor: palette.floatingNavBg,
       borderColor: palette.floatingNavBorder,
-      blurSigma: 24,
+      blurSigma: 14,
       boxShadow: [
         BoxShadow(
           color: palette.isDark
@@ -326,60 +380,89 @@ class FloatingBottomNavBar extends StatelessWidget {
         ),
       ],
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Row(
-        children: List.generate(_items.length, (index) {
-          final item = _items[index];
-          final isSelected = index == selectedIndex;
-          return Expanded(
-            child: Padding(
-              padding:
-                  EdgeInsets.only(right: index < _items.length - 1 ? 4 : 0),
-              child: GestureDetector(
-                onTap: () => onSelect(index),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  decoration: isSelected
-                      ? BoxDecoration(
-                          color: palette.isDark
-                              ? palette.surfaceContainerLow
-                              : palette.surfaceContainerLowest,
-                          borderRadius: BorderRadius.circular(AppRadii.full),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color.fromRGBO(0, 0, 0, 0.05),
-                              blurRadius: 2,
-                              offset: Offset(0, 1),
-                            ),
-                          ],
-                        )
-                      : null,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isSelected ? item.activeIcon : item.icon,
-                        size: 16,
-                        color: isSelected
-                            ? palette.primary
-                            : palette.onSurfaceVariant,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final itemWidth = constraints.maxWidth / _items.length;
+
+          return AnimatedBuilder(
+            animation: _indexAnim,
+            builder: (context, _) {
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // ── Sliding pill indicator ──────────────────────────────
+                  Positioned(
+                    left: _indexAnim.value * itemWidth + 2,
+                    top: 2,
+                    bottom: 2,
+                    width: itemWidth - 4,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: palette.isDark
+                            ? palette.surfaceContainerLow
+                                .withValues(alpha: 0.70)
+                            : palette.surfaceContainerLowest
+                                .withValues(alpha: 0.80),
+                        borderRadius: BorderRadius.circular(AppRadii.full),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color.fromRGBO(0, 0, 0, 0.08),
+                            blurRadius: 6,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        item.label,
-                        style: AppTextStyles.labelSm(
-                          color: isSelected
-                              ? palette.primary
-                              : palette.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-            ),
+
+                  // ── Tab items (icons + labels) ──────────────────────────
+                  Row(
+                    children: List.generate(_items.length, (index) {
+                      final item = _items[index];
+                      final isSelected = index == widget.selectedIndex;
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () => widget.onSelect(index),
+                          behavior: HitTestBehavior.opaque,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // Icon colour interpolates along the animation
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 120),
+                                  child: Icon(
+                                    isSelected ? item.activeIcon : item.icon,
+                                    key: ValueKey(isSelected),
+                                    size: 16,
+                                    color: isSelected
+                                        ? palette.primary
+                                        : palette.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                AnimatedDefaultTextStyle(
+                                  duration: const Duration(milliseconds: 120),
+                                  style: AppTextStyles.labelSm(
+                                    color: isSelected
+                                        ? palette.primary
+                                        : palette.onSurfaceVariant,
+                                  ),
+                                  child: Text(item.label),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ],
+              );
+            },
           );
-        }),
+        },
       ),
     );
   }
