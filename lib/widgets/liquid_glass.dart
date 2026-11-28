@@ -120,6 +120,7 @@ class GlassContainer extends StatelessWidget {
     required this.borderRadius,
     required this.backgroundColor,
     required this.borderColor,
+    this.borderWidth = 1,
     required this.blurSigma,
     required this.boxShadow,
     this.padding,
@@ -129,6 +130,7 @@ class GlassContainer extends StatelessWidget {
   final BorderRadius borderRadius;
   final Color backgroundColor;
   final Color borderColor;
+  final double borderWidth;
   final double blurSigma;
   final List<BoxShadow> boxShadow;
   final EdgeInsetsGeometry? padding;
@@ -149,7 +151,7 @@ class GlassContainer extends StatelessWidget {
             decoration: BoxDecoration(
               color: backgroundColor,
               borderRadius: borderRadius,
-              border: Border.all(color: borderColor),
+              border: Border.all(color: borderColor, width: borderWidth),
             ),
             child: child,
           ),
@@ -199,9 +201,14 @@ class ThemeTogglePillButton extends StatelessWidget {
   }
 }
 
-/// Shared sticky top app bar (`Demirýol` + theme toggle + `Live Seats` glass pill).
+/// Shared sticky top app bar (`Demirýol` + theme toggle + status glass pill).
 class AppTopBar extends StatelessWidget {
-  const AppTopBar({super.key});
+  const AppTopBar({
+    super.key,
+    this.isProfileTab = false,
+  });
+
+  final bool isProfileTab;
 
   @override
   Widget build(BuildContext context) {
@@ -243,13 +250,15 @@ class AppTopBar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.directions_railway_outlined,
+                      isProfileTab
+                          ? Icons.verified_user
+                          : Icons.directions_railway_outlined,
                       size: 14,
-                      color: palette.primary,
+                      color: isProfileTab ? palette.secondary : palette.primary,
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Live Seats',
+                      isProfileTab ? 'Verified' : 'Live Seats',
                       style: AppTextStyles.labelSm(color: palette.onSurface),
                     ),
                   ],

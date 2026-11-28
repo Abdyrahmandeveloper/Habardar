@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart';
+import 'passenger_screen.dart';
 
 /// Trains search & results tab faithfully matching `code_trains.html`
 /// with full light & dark mode support.
@@ -150,6 +151,7 @@ class _TrainsTabState extends State<TrainsTab> {
             _TrainResultsSection(
               origin: _searchedOrigin,
               destination: _searchedDest,
+              passengers: _passengers,
             ),
           ],
         ],
@@ -568,10 +570,30 @@ class _TrainResultsSection extends StatelessWidget {
   const _TrainResultsSection({
     required this.origin,
     required this.destination,
+    required this.passengers,
   });
 
   final String origin;
   final String destination;
+  final int passengers;
+
+  void _openPassengerScreen(
+    BuildContext context, {
+    required String trainCode,
+    required String wagonClass,
+    required int unitPriceTmt,
+  }) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PassengerScreen(
+          trainCode: trainCode,
+          wagonClass: wagonClass,
+          unitPriceTmt: unitPriceTmt,
+          requiredPassengers: passengers,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -617,6 +639,12 @@ class _TrainResultsSection extends StatelessWidget {
               seatsColor: palette.secondary,
               price: '45 TMT',
               style: _WagonRowStyle.standard,
+              onTap: () => _openPassengerScreen(
+                context,
+                trainCode: '062Ş',
+                wagonClass: 'Platskart',
+                unitPriceTmt: 45,
+              ),
             ),
             _WagonClassItem(
               name: 'Kupe',
@@ -624,6 +652,12 @@ class _TrainResultsSection extends StatelessWidget {
               seatsColor: palette.onSecondaryContainer,
               price: '85 TMT',
               style: _WagonRowStyle.highlighted,
+              onTap: () => _openPassengerScreen(
+                context,
+                trainCode: '062Ş',
+                wagonClass: 'Kupe',
+                unitPriceTmt: 85,
+              ),
             ),
             _WagonClassItem(
               name: 'SV',
@@ -653,6 +687,12 @@ class _TrainResultsSection extends StatelessWidget {
               seatsColor: palette.secondary,
               price: '42 TMT',
               style: _WagonRowStyle.standard,
+              onTap: () => _openPassengerScreen(
+                context,
+                trainCode: '094A',
+                wagonClass: 'Platskart',
+                unitPriceTmt: 42,
+              ),
             ),
           ],
         ),
@@ -670,6 +710,7 @@ class _WagonClassItem {
     required this.seatsColor,
     required this.price,
     required this.style,
+    this.onTap,
   });
 
   final String name;
@@ -677,6 +718,7 @@ class _WagonClassItem {
   final Color seatsColor;
   final String price;
   final _WagonRowStyle style;
+  final VoidCallback? onTap;
 }
 
 class _TrainResultCard extends StatelessWidget {
@@ -947,46 +989,53 @@ class _WagonClassRow extends StatelessWidget {
       border = Border.all(color: palette.outlineVariant);
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: backgroundColor,
+    return Material(
+      color: backgroundColor,
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      child: InkWell(
+        onTap: isSoldOut ? null : item.onTap,
         borderRadius: BorderRadius.circular(AppRadii.md),
-        border: border,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          if (isSoldOut)
-            Text(
-              '${item.name} · ${item.seatsText}',
-              style: AppTextStyles.labelMd(color: palette.onSurfaceVariant),
-            )
-          else
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '${item.name} · ',
-                    style: AppTextStyles.labelMd(color: palette.onSurface),
-                  ),
-                  TextSpan(
-                    text: item.seatsText,
-                    style: AppTextStyles.labelMd(color: item.seatsColor),
-                  ),
-                ],
-              ),
-            ),
-          Text(
-            item.price,
-            style: isSoldOut
-                ? AppTextStyles.labelMd(color: palette.onSurfaceVariant)
-                : AppTextStyles.titleMd(
-                    color: palette.primary,
-                    tabular: true,
-                  ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: border,
           ),
-        ],
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              if (isSoldOut)
+                Text(
+                  '${item.name} · ${item.seatsText}',
+                  style: AppTextStyles.labelMd(color: palette.onSurfaceVariant),
+                )
+              else
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${item.name} · ',
+                        style: AppTextStyles.labelMd(color: palette.onSurface),
+                      ),
+                      TextSpan(
+                        text: item.seatsText,
+                        style: AppTextStyles.labelMd(color: item.seatsColor),
+                      ),
+                    ],
+                  ),
+                ),
+              Text(
+                item.price,
+                style: isSoldOut
+                    ? AppTextStyles.labelMd(color: palette.onSurfaceVariant)
+                    : AppTextStyles.titleMd(
+                        color: palette.primary,
+                        tabular: true,
+                      ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

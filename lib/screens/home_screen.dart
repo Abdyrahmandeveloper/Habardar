@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart';
+import 'profile_tab.dart';
 import 'trains_tab.dart';
 
 /// Main authenticated shell hosting the Home and Trains tabs with the shared
@@ -17,7 +18,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _selectedNavIndex = 0;
 
   void _onSelectTab(int index) {
-    if (index == 0 || index == 1) {
+    if (index == 0 || index == 1 || index == 3) {
       setState(() => _selectedNavIndex = index);
     }
   }
@@ -36,13 +37,15 @@ class _HomeScreenState extends State<HomeScreen> {
             bottom: false,
             child: Column(
               children: [
-                const AppTopBar(),
+                AppTopBar(isProfileTab: _selectedNavIndex == 3),
                 Expanded(
                   child: IndexedStack(
                     index: _selectedNavIndex,
                     children: const [
                       _HomeTab(),
                       TrainsTab(),
+                      SizedBox.shrink(),
+                      ProfileTab(),
                     ],
                   ),
                 ),

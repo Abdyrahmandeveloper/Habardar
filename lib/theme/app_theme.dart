@@ -13,10 +13,12 @@ abstract final class AppColors {
 
   static const Color lightPrimary = Color(0xFF0F172A);
   static const Color lightOnPrimary = Color(0xFFFFFFFF);
+  static const Color lightError = Color(0xFFBA1A1A);
   static const Color lightSurface = Color(0xFFF8FAFC);
   static const Color lightSurfaceContainerLowest = Color(0xFFFFFFFF);
   static const Color lightSurfaceContainerLow = Color(0xFFF1F5F9);
   static const Color lightSurfaceContainer = Color(0xFFE2E8F0);
+  static const Color lightSurfaceContainerHigh = Color(0xFFCBD5E1);
   static const Color lightOnSurface = Color(0xFF0F172A);
   static const Color lightOnSurfaceVariant = Color(0xFF475569);
   static const Color lightOutlineVariant = Color(0xFFCBD5E1);
@@ -27,10 +29,12 @@ abstract final class AppColors {
   static const Color darkOnSecondary = Color(0xFF0F172A);
   static const Color darkSecondaryContainer = Color(0xFF064E3B);
   static const Color darkOnSecondaryContainer = Color(0xFFD1FAE5);
+  static const Color darkError = Color(0xFFFFB4AB);
   static const Color darkSurface = Color(0xFF0B1120);
   static const Color darkSurfaceContainerLowest = Color(0xFF0F172A);
   static const Color darkSurfaceContainerLow = Color(0xFF1E293B);
   static const Color darkSurfaceContainer = Color(0xFF334155);
+  static const Color darkSurfaceContainerHigh = Color(0xFF475569);
   static const Color darkOnSurface = Color(0xFFF8FAFC);
   static const Color darkOnSurfaceVariant = Color(0xFF94A3B8);
   static const Color darkOutlineVariant = Color(0xFF334155);
@@ -56,10 +60,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.secondary,
     required this.secondaryContainer,
     required this.onSecondaryContainer,
+    required this.error,
     required this.surface,
     required this.surfaceContainerLowest,
     required this.surfaceContainerLow,
     required this.surfaceContainer,
+    required this.surfaceContainerHigh,
     required this.onSurface,
     required this.onSurfaceVariant,
     required this.outlineVariant,
@@ -79,10 +85,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color secondary;
   final Color secondaryContainer;
   final Color onSecondaryContainer;
+  final Color error;
   final Color surface;
   final Color surfaceContainerLowest;
   final Color surfaceContainerLow;
   final Color surfaceContainer;
+  final Color surfaceContainerHigh;
   final Color onSurface;
   final Color onSurfaceVariant;
   final Color outlineVariant;
@@ -102,10 +110,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
     secondary: AppColors.emeraldDeep,
     secondaryContainer: AppColors.emeraldContainer,
     onSecondaryContainer: AppColors.onEmeraldContainer,
+    error: AppColors.lightError,
     surface: AppColors.lightSurface,
     surfaceContainerLowest: AppColors.lightSurfaceContainerLowest,
     surfaceContainerLow: AppColors.lightSurfaceContainerLow,
     surfaceContainer: AppColors.lightSurfaceContainer,
+    surfaceContainerHigh: AppColors.lightSurfaceContainerHigh,
     onSurface: AppColors.lightOnSurface,
     onSurfaceVariant: AppColors.lightOnSurfaceVariant,
     outlineVariant: AppColors.lightOutlineVariant,
@@ -126,10 +136,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
     secondary: AppColors.darkSecondary,
     secondaryContainer: AppColors.darkSecondaryContainer,
     onSecondaryContainer: AppColors.darkOnSecondaryContainer,
+    error: AppColors.darkError,
     surface: AppColors.darkSurface,
     surfaceContainerLowest: AppColors.darkSurfaceContainerLowest,
     surfaceContainerLow: AppColors.darkSurfaceContainerLow,
     surfaceContainer: AppColors.darkSurfaceContainer,
+    surfaceContainerHigh: AppColors.darkSurfaceContainerHigh,
     onSurface: AppColors.darkOnSurface,
     onSurfaceVariant: AppColors.darkOnSurfaceVariant,
     outlineVariant: AppColors.darkOutlineVariant,
@@ -151,10 +163,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? secondary,
     Color? secondaryContainer,
     Color? onSecondaryContainer,
+    Color? error,
     Color? surface,
     Color? surfaceContainerLowest,
     Color? surfaceContainerLow,
     Color? surfaceContainer,
+    Color? surfaceContainerHigh,
     Color? onSurface,
     Color? onSurfaceVariant,
     Color? outlineVariant,
@@ -174,11 +188,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
       secondary: secondary ?? this.secondary,
       secondaryContainer: secondaryContainer ?? this.secondaryContainer,
       onSecondaryContainer: onSecondaryContainer ?? this.onSecondaryContainer,
+      error: error ?? this.error,
       surface: surface ?? this.surface,
       surfaceContainerLowest:
           surfaceContainerLowest ?? this.surfaceContainerLowest,
       surfaceContainerLow: surfaceContainerLow ?? this.surfaceContainerLow,
       surfaceContainer: surfaceContainer ?? this.surfaceContainer,
+      surfaceContainerHigh: surfaceContainerHigh ?? this.surfaceContainerHigh,
       onSurface: onSurface ?? this.onSurface,
       onSurfaceVariant: onSurfaceVariant ?? this.onSurfaceVariant,
       outlineVariant: outlineVariant ?? this.outlineVariant,
@@ -211,6 +227,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
         other.onSecondaryContainer,
         t,
       )!,
+      error: Color.lerp(error, other.error, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
       surfaceContainerLowest: Color.lerp(
         surfaceContainerLowest,
@@ -225,6 +242,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
       surfaceContainer: Color.lerp(
         surfaceContainer,
         other.surfaceContainer,
+        t,
+      )!,
+      surfaceContainerHigh: Color.lerp(
+        surfaceContainerHigh,
+        other.surfaceContainerHigh,
         t,
       )!,
       onSurface: Color.lerp(onSurface, other.onSurface, t)!,
@@ -325,6 +347,16 @@ abstract final class AppTextStyles {
       height: 28 / 22,
       letterSpacing: -0.25,
       fontWeight: FontWeight.w700,
+      color: color,
+    );
+  }
+
+  static TextStyle headlineMd({required Color color}) {
+    return GoogleFonts.plusJakartaSans(
+      fontSize: 22,
+      height: 28 / 22,
+      letterSpacing: -0.2,
+      fontWeight: FontWeight.w600,
       color: color,
     );
   }
@@ -443,6 +475,17 @@ abstract final class AppTextStyles {
       height: 18 / 13,
       letterSpacing: 0.2,
       fontWeight: FontWeight.w500,
+      color: color,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+  }
+
+  static TextStyle monoSm({required Color color}) {
+    return GoogleFonts.splineSansMono(
+      fontSize: 11,
+      height: 14 / 11,
+      letterSpacing: 0.3,
+      fontWeight: FontWeight.w600,
       color: color,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
