@@ -51,11 +51,16 @@ class PassengerScreen extends StatefulWidget {
   State<PassengerScreen> createState() => _PassengerScreenState();
 }
 
-class _PassengerScreenState extends State<PassengerScreen> {
+class _PassengerScreenState extends State<PassengerScreen>
+    with SingleTickerProviderStateMixin {
   final GlobalKey _formSectionKey = GlobalKey();
 
   late final List<_Passenger> _passengers;
   late final Set<int> _selectedIds;
+
+  bool _isCreateFormOpen = false;
+  _Passenger? _morphingPassenger;
+  late final AnimationController _morphController;
 
   String _selectedGender = 'Erkek';
   String _selectedDocType = 'Pasport';
@@ -114,11 +119,28 @@ class _PassengerScreenState extends State<PassengerScreen> {
     _dobFocusNode = FocusNode();
     _seriesFocusNode = FocusNode();
     _docNumFocusNode = FocusNode();
+
+    _morphController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed &&
+            mounted &&
+            _morphingPassenger != null) {
+          setState(() {
+            _passengers.add(_morphingPassenger!);
+            _morphingPassenger = null;
+            _isCreateFormOpen = false;
+          });
+          _morphController.reset();
+        }
+      });
   }
 
   @override
   void dispose() {
     _savedTimer?.cancel();
+    _morphController.dispose();
     _firstNameController.dispose();
     _lastNameController.dispose();
     _dobController.dispose();
@@ -152,17 +174,30 @@ class _PassengerScreenState extends State<PassengerScreen> {
     });
   }
 
-  void _scrollToForm() {
-    final targetContext = _formSectionKey.currentContext;
-    if (targetContext != null) {
-      Scrollable.ensureVisible(
-        targetContext,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-        alignment: 0.5,
-      );
+  void _openCreateForm() {
+    if (_morphingPassenger != null) return;
+    if (!_isCreateFormOpen) {
+      setState(() => _isCreateFormOpen = true);
     }
-    _firstNameFocusNode.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final targetContext = _formSectionKey.currentContext;
+      if (targetContext != null) {
+        Scrollable.ensureVisible(
+          targetContext,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOut,
+          alignment: 0.5,
+        );
+      }
+      _firstNameFocusNode.requestFocus();
+    });
+  }
+
+  void _closeCreateForm() {
+    if (_morphingPassenger != null) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _isCreateFormOpen = false);
   }
 
   Future<void> _pickDob() async {
@@ -184,6 +219,7 @@ class _PassengerScreenState extends State<PassengerScreen> {
   }
 
   void _saveNewPassenger() {
+    if (_morphingPassenger != null) return;
     final firstName = _firstNameController.text.trim();
     final lastName = _lastNameController.text.trim();
     final dob = _dobController.text.trim();
@@ -198,19 +234,19 @@ class _PassengerScreenState extends State<PassengerScreen> {
     }
 
     final newId = _passengers.length + 1;
+    final newPassenger = _Passenger(
+      id: newId,
+      firstName: firstName,
+      lastName: lastName,
+      dob: dob.isEmpty ? '1996-05-14' : dob,
+      gender: _selectedGender,
+      docType: _selectedDocType,
+      series: series,
+      docNum: docNum,
+    );
+
     setState(() {
-      _passengers.add(
-        _Passenger(
-          id: newId,
-          firstName: firstName,
-          lastName: lastName,
-          dob: dob.isEmpty ? '1996-05-14' : dob,
-          gender: _selectedGender,
-          docType: _selectedDocType,
-          series: series,
-          docNum: docNum,
-        ),
-      );
+      _morphingPassenger = newPassenger;
       _selectedIds.add(newId);
       _firstNameController.clear();
       _lastNameController.clear();
@@ -219,6 +255,7 @@ class _PassengerScreenState extends State<PassengerScreen> {
       _docNumController.clear();
     });
     FocusScope.of(context).unfocus();
+    _morphController.forward(from: 0);
   }
 
   void _onSaveTicketPressed() {
@@ -235,8 +272,13 @@ class _PassengerScreenState extends State<PassengerScreen> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final selectedPassengers =
-        _passengers.where((p) => _selectedIds.contains(p.id)).toList();
+    final allDisplayedPassengers = [
+      ..._passengers,
+      ?_morphingPassenger,
+    ];
+    final selectedPassengers = allDisplayedPassengers
+        .where((p) => _selectedIds.contains(p.id))
+        .toList();
 
     return Scaffold(
       backgroundColor: palette.surface,
@@ -269,29 +311,70 @@ class _PassengerScreenState extends State<PassengerScreen> {
                           passengers: _passengers,
                           selectedIds: _selectedIds,
                           onTogglePassenger: _togglePassenger,
-                          onAddNewTap: _scrollToForm,
+                          onAddNewTap: _openCreateForm,
                         ),
-                        const SizedBox(height: 16),
-                        _CreatePassengerSection(
-                          key: _formSectionKey,
-                          firstNameController: _firstNameController,
-                          lastNameController: _lastNameController,
-                          dobController: _dobController,
-                          seriesController: _seriesController,
-                          docNumController: _docNumController,
-                          firstNameFocusNode: _firstNameFocusNode,
-                          lastNameFocusNode: _lastNameFocusNode,
-                          dobFocusNode: _dobFocusNode,
-                          seriesFocusNode: _seriesFocusNode,
-                          docNumFocusNode: _docNumFocusNode,
-                          selectedGender: _selectedGender,
-                          selectedDocType: _selectedDocType,
-                          onPickDob: _pickDob,
-                          onGenderChanged: (value) =>
-                              setState(() => _selectedGender = value),
-                          onDocTypeChanged: (value) =>
-                              setState(() => _selectedDocType = value),
-                          onSubmit: _saveNewPassenger,
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _isCreateFormOpen
+                              ? AnimatedCrossFade(
+                                  duration: const Duration(milliseconds: 420),
+                                  sizeCurve: Curves.easeInOutCubic,
+                                  firstCurve: const Interval(
+                                    0.0,
+                                    0.55,
+                                    curve: Curves.easeOut,
+                                  ),
+                                  secondCurve: const Interval(
+                                    0.35,
+                                    1.0,
+                                    curve: Curves.easeOutCubic,
+                                  ),
+                                  crossFadeState: _morphingPassenger == null
+                                      ? CrossFadeState.showFirst
+                                      : CrossFadeState.showSecond,
+                                  firstChild: Padding(
+                                    padding: const EdgeInsets.only(top: 16),
+                                    child: _CreatePassengerSection(
+                                      key: _formSectionKey,
+                                      firstNameController: _firstNameController,
+                                      lastNameController: _lastNameController,
+                                      dobController: _dobController,
+                                      seriesController: _seriesController,
+                                      docNumController: _docNumController,
+                                      firstNameFocusNode: _firstNameFocusNode,
+                                      lastNameFocusNode: _lastNameFocusNode,
+                                      dobFocusNode: _dobFocusNode,
+                                      seriesFocusNode: _seriesFocusNode,
+                                      docNumFocusNode: _docNumFocusNode,
+                                      selectedGender: _selectedGender,
+                                      selectedDocType: _selectedDocType,
+                                      onPickDob: _pickDob,
+                                      onGenderChanged: (value) => setState(
+                                        () => _selectedGender = value,
+                                      ),
+                                      onDocTypeChanged: (value) => setState(
+                                        () => _selectedDocType = value,
+                                      ),
+                                      onClose: _closeCreateForm,
+                                      onSubmit: _saveNewPassenger,
+                                    ),
+                                  ),
+                                  secondChild: _morphingPassenger == null
+                                      ? const SizedBox.shrink()
+                                      : Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 8,
+                                          ),
+                                          child: _PassengerChoiceCard(
+                                            passenger: _morphingPassenger!,
+                                            isSelected: true,
+                                            onTap: () {},
+                                          ),
+                                        ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
                       ],
                     ),
@@ -691,6 +774,7 @@ class _CreatePassengerSection extends StatelessWidget {
     required this.onPickDob,
     required this.onGenderChanged,
     required this.onDocTypeChanged,
+    required this.onClose,
     required this.onSubmit,
   });
 
@@ -709,6 +793,7 @@ class _CreatePassengerSection extends StatelessWidget {
   final VoidCallback onPickDob;
   final ValueChanged<String> onGenderChanged;
   final ValueChanged<String> onDocTypeChanged;
+  final VoidCallback onClose;
   final VoidCallback onSubmit;
 
   static const _docTypes = [
@@ -775,9 +860,26 @@ class _CreatePassengerSection extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                'Hökmany',
-                style: AppTextStyles.labelSm(color: palette.onSurfaceVariant),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Hökmany',
+                    style: AppTextStyles.labelSm(
+                      color: palette.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: onClose,
+                    behavior: HitTestBehavior.opaque,
+                    child: Icon(
+                      Icons.close,
+                      size: 16,
+                      color: palette.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

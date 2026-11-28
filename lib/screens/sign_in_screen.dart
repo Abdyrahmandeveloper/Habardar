@@ -100,44 +100,52 @@ class _SignInScreenState extends State<SignInScreen> {
 
     return Scaffold(
       backgroundColor: palette.surface,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight:
-                      (constraints.maxHeight - 48).clamp(0, double.infinity),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _MobileBrandHeader(),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: _AuthCard(
-                        isOtpStep: _isOtpStep,
-                        phoneController: _phoneController,
-                        phoneFocusNode: _phoneFocusNode,
-                        isPhoneFocused: _isPhoneFocused,
-                        formattedPhone: _formattedPhone,
-                        otpControllers: _otpControllers,
-                        otpFocusNodes: _otpFocusNodes,
-                        otpFocusedStates: _otpFocusedStates,
-                        onContinue: _goToOtpStep,
-                        onEditPhone: _goToPhoneStep,
-                        onVerify: _completeSignIn,
-                      ),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: LiquidCanvasBackground()),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 24,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: (constraints.maxHeight - 48)
+                          .clamp(0, double.infinity),
                     ),
-                    const _MobileFooter(),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _MobileBrandHeader(),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
+                          child: _AuthCard(
+                            isOtpStep: _isOtpStep,
+                            phoneController: _phoneController,
+                            phoneFocusNode: _phoneFocusNode,
+                            isPhoneFocused: _isPhoneFocused,
+                            formattedPhone: _formattedPhone,
+                            otpControllers: _otpControllers,
+                            otpFocusNodes: _otpFocusNodes,
+                            otpFocusedStates: _otpFocusedStates,
+                            onContinue: _goToOtpStep,
+                            onEditPhone: _goToPhoneStep,
+                            onVerify: _completeSignIn,
+                          ),
+                        ),
+                        const _MobileFooter(),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -156,23 +164,50 @@ class _MobileBrandHeader extends StatelessWidget {
         Row(
           children: [
             Container(
-              width: 32,
-              height: 32,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
-                color: palette.primary,
-                borderRadius: BorderRadius.circular(AppRadii.md),
+                shape: BoxShape.circle,
+                border: Border.all(color: palette.glassPanelBorder),
+                gradient: RadialGradient(
+                  center: const Alignment(-0.3, -0.4),
+                  radius: 0.9,
+                  stops: const [0.0, 0.6, 1.0],
+                  colors: palette.isDark
+                      ? const [
+                          Color.fromRGBO(30, 41, 59, 0.90),
+                          Color.fromRGBO(6, 78, 59, 0.45),
+                          Color.fromRGBO(56, 189, 248, 0.22),
+                        ]
+                      : const [
+                          Color.fromRGBO(255, 255, 255, 0.85),
+                          Color.fromRGBO(209, 250, 229, 0.45),
+                          Color.fromRGBO(56, 189, 248, 0.25),
+                        ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: palette.cardShadowColor,
+                    blurRadius: 14,
+                    spreadRadius: -2,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               alignment: Alignment.center,
               child: Icon(
                 Icons.directions_railway_outlined,
                 size: 16,
-                color: palette.onPrimary,
+                color: palette.primary,
               ),
             ),
             const SizedBox(width: 10),
             Text(
               'Demirýol',
-              style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
+              style: AppTextStyles.headlineTitleLg(
+                color: palette.onSurface,
+                tabular: false,
+              ),
             ),
           ],
         ),
@@ -181,15 +216,23 @@ class _MobileBrandHeader extends StatelessWidget {
           children: [
             const ThemeTogglePillButton(),
             const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: palette.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(AppRadii.full),
-              ),
+            GlassContainer(
+              borderRadius: BorderRadius.circular(AppRadii.full),
+              backgroundColor: palette.glassPillBg,
+              borderColor: palette.glassPillBorder,
+              blurSigma: 16,
+              boxShadow: [
+                BoxShadow(
+                  color: palette.cardShadowColor,
+                  blurRadius: 14,
+                  spreadRadius: -2,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               child: Text(
                 '+993',
-                style: AppTextStyles.labelSm(color: palette.onSurfaceVariant),
+                style: AppTextStyles.labelSm(color: palette.onSurface),
               ),
             ),
           ],
@@ -230,21 +273,22 @@ class _AuthCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return Container(
+    return GlassContainer(
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+      backgroundColor: palette.glassPanelBg,
+      borderColor: palette.glassPanelBorder,
+      blurSigma: 22,
+      boxShadow: [
+        BoxShadow(
+          color: palette.isDark
+              ? const Color.fromRGBO(0, 0, 0, 0.35)
+              : const Color.fromRGBO(15, 23, 42, 0.08),
+          blurRadius: 32,
+          spreadRadius: -6,
+          offset: const Offset(0, 12),
+        ),
+      ],
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: palette.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: palette.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: palette.cardShadowColor,
-            blurRadius: 20,
-            spreadRadius: -2,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -398,7 +442,9 @@ class _PhoneStepSection extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isFocused
                     ? palette.surfaceContainerLowest
-                    : palette.surfaceContainerLow,
+                    : palette.surfaceContainerLowest.withValues(
+                        alpha: palette.isDark ? 0.65 : 0.72,
+                      ),
                 borderRadius: BorderRadius.circular(AppRadii.md),
                 border: Border.all(
                   color: isFocused ? palette.primary : palette.outlineVariant,
@@ -425,7 +471,8 @@ class _PhoneStepSection extends StatelessWidget {
                           vertical: 12,
                         ),
                         decoration: BoxDecoration(
-                          color: palette.surfaceContainer,
+                          color: palette.surfaceContainerLow
+                              .withValues(alpha: 0.85),
                           border: Border(
                             right: BorderSide(color: palette.outlineVariant),
                           ),
@@ -656,7 +703,9 @@ class _OtpDigitBox extends StatelessWidget {
         decoration: BoxDecoration(
           color: isFocused
               ? palette.surfaceContainerLowest
-              : palette.surfaceContainerLow,
+              : palette.surfaceContainerLowest.withValues(
+                  alpha: palette.isDark ? 0.65 : 0.72,
+                ),
           borderRadius: BorderRadius.circular(AppRadii.md),
           border: Border.all(
             color: isFocused ? palette.primary : palette.outlineVariant,

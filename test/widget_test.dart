@@ -77,6 +77,37 @@ void main() {
       expect(find.text('Merdan Ataýew'), findsOneWidget);
       expect(find.text('Aýna Ataýewa'), findsOneWidget);
       expect(find.text('2 / 2 ýolagçy saýlandy'), findsOneWidget);
+      expect(find.text('Täze ýolagçy döret'), findsNothing);
+
+      // Tap "Täze goş" to reveal form, fill it, and watch it morph into a saved card.
+      await tester.tap(find.text('Täze goş'));
+      await tester.pumpAndSettle();
+      expect(find.text('Täze ýolagçy döret'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Merdan'),
+        'Serdar',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Ataýew'),
+        'Durdyýew',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'I-AŞ'),
+        'I-LB',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, '492810'),
+        '771234',
+      );
+      await tester.ensureVisible(find.text('Ýolagçyny ýatda sakla'));
+      await tester.pump();
+      await tester.tap(find.text('Ýolagçyny ýatda sakla'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Täze ýolagçy döret'), findsNothing);
+      expect(find.text('Serdar Durdyýew'), findsOneWidget);
+      expect(find.text('3 / 2 ýolagçy saýlandy'), findsOneWidget);
 
       // Tapping "Bileti gör" opens SeatSelectionScreen.
       await tester.tap(find.text('Bileti gör'));
