@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -331,7 +332,7 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
   void initState() {
     super.initState();
     _ctrl = AnimationController(
-      duration: const Duration(milliseconds: 200),
+      duration: const Duration(milliseconds: 260),
       vsync: this,
     );
     // Start already at the correct position – no animation on first build.
@@ -379,38 +380,128 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
           offset: const Offset(0, 12),
         ),
       ],
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final itemWidth = constraints.maxWidth / _items.length;
 
           return AnimatedBuilder(
-            animation: _indexAnim,
+            animation: _ctrl,
             builder: (context, _) {
+              // 0 at start & arrival, peaks at 1.0 mid-flight so the mirror
+              // glass pill swells while gliding and settles on arrival.
+              final pulse =
+                  _ctrl.isAnimating ? math.sin(math.pi * _ctrl.value) : 0.0;
+              final scaleX = 1.0 + 0.16 * pulse;
+              final scaleY = 1.0 + 0.14 * pulse;
+
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  // ── Sliding pill indicator ──────────────────────────────
+                  // ── Sliding mirror-glass pill indicator ──────────────────
                   Positioned(
                     left: _indexAnim.value * itemWidth + 2,
-                    top: 2,
-                    bottom: 2,
+                    top: 1,
+                    bottom: 1,
                     width: itemWidth - 4,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: palette.isDark
-                            ? palette.surfaceContainerLow
-                                .withValues(alpha: 0.70)
-                            : palette.surfaceContainerLowest
-                                .withValues(alpha: 0.80),
+                    child: Transform.scale(
+                      scaleX: scaleX,
+                      scaleY: scaleY,
+                      child: ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadii.full),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color.fromRGBO(0, 0, 0, 0.08),
-                            blurRadius: 6,
-                            offset: Offset(0, 2),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(
+                            sigmaX: 10 + 6 * pulse,
+                            sigmaY: 10 + 6 * pulse,
                           ),
-                        ],
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadii.full),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                stops: const [0.0, 0.45, 1.0],
+                                colors: palette.isDark
+                                    ? [
+                                        Color.fromRGBO(
+                                          255,
+                                          255,
+                                          255,
+                                          0.26 + 0.10 * pulse,
+                                        ),
+                                        Color.fromRGBO(
+                                          148,
+                                          163,
+                                          184,
+                                          0.08 + 0.05 * pulse,
+                                        ),
+                                        Color.fromRGBO(
+                                          56,
+                                          189,
+                                          248,
+                                          0.16 + 0.08 * pulse,
+                                        ),
+                                      ]
+                                    : [
+                                        Color.fromRGBO(
+                                          255,
+                                          255,
+                                          255,
+                                          0.76 + 0.14 * pulse,
+                                        ),
+                                        Color.fromRGBO(
+                                          255,
+                                          255,
+                                          255,
+                                          0.22 + 0.08 * pulse,
+                                        ),
+                                        Color.fromRGBO(
+                                          186,
+                                          230,
+                                          253,
+                                          0.42 + 0.12 * pulse,
+                                        ),
+                                      ],
+                              ),
+                              border: Border.all(
+                                color: palette.isDark
+                                    ? Color.fromRGBO(
+                                        255,
+                                        255,
+                                        255,
+                                        0.34 + 0.16 * pulse,
+                                      )
+                                    : Color.fromRGBO(
+                                        255,
+                                        255,
+                                        255,
+                                        0.88 + 0.10 * pulse,
+                                      ),
+                                width: 1.1,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: palette.isDark
+                                      ? Color.fromRGBO(
+                                          56,
+                                          189,
+                                          248,
+                                          0.10 + 0.12 * pulse,
+                                        )
+                                      : Color.fromRGBO(
+                                          15,
+                                          23,
+                                          42,
+                                          0.08 + 0.06 * pulse,
+                                        ),
+                                  blurRadius: 10 + 8 * pulse,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -425,30 +516,29 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
                           onTap: () => widget.onSelect(index),
                           behavior: HitTestBehavior.opaque,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            padding: const EdgeInsets.symmetric(vertical: 9),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                // Icon colour interpolates along the animation
                                 AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 120),
+                                  duration: const Duration(milliseconds: 140),
                                   child: Icon(
                                     isSelected ? item.activeIcon : item.icon,
                                     key: ValueKey(isSelected),
-                                    size: 16,
+                                    size: 20,
                                     color: isSelected
                                         ? palette.primary
                                         : palette.onSurfaceVariant,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: 3),
                                 AnimatedDefaultTextStyle(
-                                  duration: const Duration(milliseconds: 120),
+                                  duration: const Duration(milliseconds: 140),
                                   style: AppTextStyles.labelSm(
                                     color: isSelected
                                         ? palette.primary
                                         : palette.onSurfaceVariant,
-                                  ),
+                                  ).copyWith(fontSize: 11),
                                   child: Text(item.label),
                                 ),
                               ],

@@ -54,12 +54,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           // Frosted-glass pill bottom nav bar
           Positioned(
-            left: 16,
-            right: 16,
+            left: 12,
+            right: 12,
             bottom: 16 + bottomInset,
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 384),
+                constraints: const BoxConstraints(maxWidth: 420),
                 child: FloatingBottomNavBar(
                   selectedIndex: _selectedNavIndex,
                   onSelect: _onSelectTab,
