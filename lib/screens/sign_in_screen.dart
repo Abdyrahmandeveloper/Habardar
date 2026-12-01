@@ -1,23 +1,38 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/failure.dart';
+import '../core/result.dart';
+import '../core/stations.dart';
+import '../providers/app_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_lottie.dart';
+import '../widgets/feedback_helpers.dart';
 import '../widgets/liquid_glass.dart';
-import 'home_screen.dart';
 
-/// Mobile sign-in screen faithfully matching the Stitch `code.html` interface
-/// with full light & dark mode support.
-class SignInScreen extends StatefulWidget {
+/// Mobile sign-in screen wired to `/api/auth/send-phone` and `/api/auth/verify-otp`
+/// while preserving the Liquid Glass light & dark UI.
+class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
 
   @override
-  State<SignInScreen> createState() => _SignInScreenState();
+  ConsumerState<SignInScreen> createState() => _SignInScreenState();
 }
 
-class _SignInScreenState extends State<SignInScreen> {
-  static const String _defaultPhone = '65 84 21 90';
+class _SignInScreenState extends ConsumerState<SignInScreen> {
+  static const String _defaultPhone = '65 25 47 66';
+  static const int _resendCooldownSeconds = 45;
 
   bool _isOtpStep = false;
+  bool _isSubmitting = false;
+  String? _inlineError;
+  String _activePhone8 = '65254766';
+  int _resendSecondsRemaining = 0;
+  Timer? _resendTimer;
+
   late final TextEditingController _phoneController;
   late final FocusNode _phoneFocusNode;
   bool _isPhoneFocused = false;
@@ -52,6 +67,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _phoneController.dispose();
     _phoneFocusNode.dispose();
     for (final controller in _otpControllers) {
@@ -63,22 +79,122 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
-  String get _formattedPhone {
-    final trimmed = _phoneController.text.trim();
-    return '+993 ${trimmed.isEmpty ? _defaultPhone : trimmed}';
-  }
+  String get _formattedPhone => formatTurkmenPhoneDisplay(_activePhone8);
 
-  void _goToOtpStep() {
-    setState(() => _isOtpStep = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _otpFocusNodes.first.requestFocus();
+  void _startResendTimer() {
+    _resendTimer?.cancel();
+    setState(() => _resendSecondsRemaining = _resendCooldownSeconds);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSecondsRemaining <= 1) {
+        timer.cancel();
+        setState(() => _resendSecondsRemaining = 0);
+      } else {
+        setState(() => _resendSecondsRemaining--);
       }
     });
   }
 
+  void _submitPhone() {
+    if (_isSubmitting) return;
+    unawaited(
+      _performSendPhone().catchError((Object e, StackTrace st) {
+        debugPrint('SendPhone error: $e\n$st');
+        if (mounted) {
+          setState(() {
+            _isSubmitting = false;
+            _inlineError = 'SMS iberilende garaşylmadyk näsazlyk ýüze çykdy.';
+          });
+        }
+      }),
+    );
+  }
+
+  Future<void> _performSendPhone({bool isResend = false}) async {
+    final phone8 = normalizeTurkmenPhone(_phoneController.text);
+    if (phone8 == null) {
+      setState(() {
+        _inlineError =
+            'Başynda 993 bolmazdan 8 belgili telefon nomeriňizi giriziň.';
+      });
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSubmitting = true;
+      _inlineError = null;
+      _activePhone8 = phone8;
+    });
+
+    final result =
+        await ref.read(sessionNotifierProvider.notifier).sendPhone(phone8);
+    if (!mounted) return;
+
+    switch (result) {
+      case Ok(:final value):
+        if (!value.ok) {
+          setState(() {
+            _isSubmitting = false;
+            _inlineError = value.responseSnippet.isNotEmpty
+                ? value.responseSnippet
+                : 'SMS iberilip bilinmedi.';
+          });
+          return;
+        }
+        setState(() {
+          _isSubmitting = false;
+          _isOtpStep = true;
+          _inlineError = null;
+          if (!isResend) {
+            for (final c in _otpControllers) {
+              c.clear();
+            }
+          }
+        });
+        _startResendTimer();
+        showAppAlert(
+          context,
+          'Tassyklama kody $_formattedPhone belgisine iberildi.',
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _otpFocusNodes.first.requestFocus();
+          }
+        });
+      case Err(:final failure):
+        final message = describeApiFailure(failure);
+        setState(() {
+          _isSubmitting = false;
+          _inlineError = message;
+        });
+        showAppAlert(context, message, isError: true);
+    }
+  }
+
+  void _resendSms() {
+    if (_isSubmitting || _resendSecondsRemaining > 0) return;
+    unawaited(
+      _performSendPhone(isResend: true).catchError((Object e, StackTrace st) {
+        debugPrint('ResendPhone error: $e\n$st');
+        if (mounted) {
+          setState(() => _isSubmitting = false);
+        }
+      }),
+    );
+  }
+
   void _goToPhoneStep() {
-    setState(() => _isOtpStep = false);
+    if (_isSubmitting) return;
+    _resendTimer?.cancel();
+    setState(() {
+      _isOtpStep = false;
+      _inlineError = null;
+      _resendSecondsRemaining = 0;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _phoneFocusNode.requestFocus();
@@ -86,17 +202,92 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  void _completeSignIn() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => const HomeScreen(),
-      ),
+  void _verifyOtp() {
+    if (_isSubmitting) return;
+    unawaited(
+      _performVerifyOtp().catchError((Object e, StackTrace st) {
+        debugPrint('VerifyOtp error: $e\n$st');
+        if (mounted) {
+          setState(() {
+            _isSubmitting = false;
+            _inlineError = 'Kod barlananda garaşylmadyk näsazlyk ýüze çykdy.';
+          });
+        }
+      }),
     );
+  }
+
+  Future<void> _performVerifyOtp() async {
+    final otp = _otpControllers.map((c) => c.text.trim()).join();
+    if (otp.length != 6 || !RegExp(r'^\d{6}$').hasMatch(otp)) {
+      setState(() {
+        _inlineError = '6 belgili tassyklama koduny doly giriziň.';
+      });
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSubmitting = true;
+      _inlineError = null;
+    });
+
+    final result = await ref.read(sessionNotifierProvider.notifier).verifyOtp(
+          phone8: _activePhone8,
+          otp: otp,
+        );
+    if (!mounted) return;
+
+    switch (result) {
+      case Ok(:final value):
+        if (value.ok) {
+          setState(() => _isSubmitting = false);
+          clearAppAlerts();
+        } else {
+          final msg = value.message.isNotEmpty
+              ? value.message
+              : 'Kod tassyklanyp bilinmedi';
+          setState(() {
+            _isSubmitting = false;
+            _inlineError = msg;
+          });
+          showAppAlert(context, msg, isError: true);
+        }
+      case Err(:final failure):
+        final msg = describeApiFailure(failure);
+        setState(() {
+          _isSubmitting = false;
+          _inlineError = msg;
+        });
+        showAppAlert(context, msg, isError: true);
+    }
+  }
+
+  void _handleOtpChanged(int index, String value) {
+    if (value.length > 1) {
+      final digits = value.replaceAll(RegExp(r'\D'), '');
+      for (var i = 0; i < 6; i++) {
+        _otpControllers[i].text = i < digits.length ? digits[i] : '';
+      }
+      if (digits.length >= 6) {
+        _otpFocusNodes.last.requestFocus();
+      }
+      return;
+    }
+    if (value.isNotEmpty && index < 5) {
+      _otpFocusNodes[index + 1].requestFocus();
+    }
+    if (_inlineError != null) {
+      setState(() => _inlineError = null);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final sessionNotice =
+        ref.watch(sessionNotifierProvider.select((s) => s.noticeMessage));
+    final displayError = _inlineError ?? sessionNotice;
 
     return Scaffold(
       backgroundColor: palette.surface,
@@ -125,6 +316,9 @@ class _SignInScreenState extends State<SignInScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 24),
                           child: _AuthCard(
                             isOtpStep: _isOtpStep,
+                            isLoading: _isSubmitting,
+                            errorMessage: displayError,
+                            resendSecondsRemaining: _resendSecondsRemaining,
                             phoneController: _phoneController,
                             phoneFocusNode: _phoneFocusNode,
                             isPhoneFocused: _isPhoneFocused,
@@ -132,9 +326,11 @@ class _SignInScreenState extends State<SignInScreen> {
                             otpControllers: _otpControllers,
                             otpFocusNodes: _otpFocusNodes,
                             otpFocusedStates: _otpFocusedStates,
-                            onContinue: _goToOtpStep,
+                            onContinue: _submitPhone,
                             onEditPhone: _goToPhoneStep,
-                            onVerify: _completeSignIn,
+                            onResend: _resendSms,
+                            onOtpChanged: _handleOtpChanged,
+                            onVerify: _verifyOtp,
                           ),
                         ),
                         const _MobileFooter(),
@@ -164,8 +360,8 @@ class _MobileBrandHeader extends StatelessWidget {
         Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(color: palette.glassPanelBorder),
@@ -195,10 +391,11 @@ class _MobileBrandHeader extends StatelessWidget {
                 ],
               ),
               alignment: Alignment.center,
-              child: Icon(
-                Icons.directions_railway_outlined,
-                size: 16,
-                color: palette.primary,
+              child: const ClipOval(
+                child: AppLottie(
+                  assetPath: AppAnimations.logoMorph,
+                  size: 32,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -245,6 +442,9 @@ class _MobileBrandHeader extends StatelessWidget {
 class _AuthCard extends StatelessWidget {
   const _AuthCard({
     required this.isOtpStep,
+    required this.isLoading,
+    required this.errorMessage,
+    required this.resendSecondsRemaining,
     required this.phoneController,
     required this.phoneFocusNode,
     required this.isPhoneFocused,
@@ -254,10 +454,15 @@ class _AuthCard extends StatelessWidget {
     required this.otpFocusedStates,
     required this.onContinue,
     required this.onEditPhone,
+    required this.onResend,
+    required this.onOtpChanged,
     required this.onVerify,
   });
 
   final bool isOtpStep;
+  final bool isLoading;
+  final String? errorMessage;
+  final int resendSecondsRemaining;
   final TextEditingController phoneController;
   final FocusNode phoneFocusNode;
   final bool isPhoneFocused;
@@ -267,6 +472,8 @@ class _AuthCard extends StatelessWidget {
   final List<bool> otpFocusedStates;
   final VoidCallback onContinue;
   final VoidCallback onEditPhone;
+  final VoidCallback onResend;
+  final void Function(int index, String value) onOtpChanged;
   final VoidCallback onVerify;
 
   @override
@@ -294,21 +501,51 @@ class _AuthCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _StepIndicator(isOtpStep: isOtpStep),
+          if (errorMessage != null && errorMessage!.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: palette.error.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                border: Border.all(
+                  color: palette.error.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, size: 16, color: palette.error),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      errorMessage!,
+                      style: AppTextStyles.bodySm(color: palette.error),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           if (!isOtpStep)
             _PhoneStepSection(
               controller: phoneController,
               focusNode: phoneFocusNode,
               isFocused: isPhoneFocused,
+              isLoading: isLoading,
               onSubmit: onContinue,
             )
           else
             _OtpStepSection(
               formattedPhone: formattedPhone,
+              isLoading: isLoading,
+              resendSecondsRemaining: resendSecondsRemaining,
               controllers: otpControllers,
               focusNodes: otpFocusNodes,
               focusedStates: otpFocusedStates,
               onEditPhone: onEditPhone,
+              onResend: onResend,
+              onOtpChanged: onOtpChanged,
               onVerify: onVerify,
             ),
         ],
@@ -341,7 +578,7 @@ class _StepIndicator extends StatelessWidget {
         _StepPill(number: '1', backgroundColor: pill1Bg, textColor: pill1Fg),
         const SizedBox(width: 8),
         Text(
-          'Phone',
+          'Telefon',
           style: AppTextStyles.labelSm(color: palette.onSurface),
         ),
         const SizedBox(width: 8),
@@ -355,7 +592,7 @@ class _StepIndicator extends StatelessWidget {
         _StepPill(number: '2', backgroundColor: pill2Bg, textColor: pill2Fg),
         const SizedBox(width: 8),
         Text(
-          '6-Digit Code',
+          '6 belgili kod',
           style: AppTextStyles.labelSm(color: label2Color),
         ),
       ],
@@ -397,12 +634,14 @@ class _PhoneStepSection extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.isFocused,
+    required this.isLoading,
     required this.onSubmit,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
   final bool isFocused;
+  final bool isLoading;
   final VoidCallback onSubmit;
 
   @override
@@ -417,12 +656,12 @@ class _PhoneStepSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Sign in to Demirýol',
+              'Demirýola giriş',
               style: AppTextStyles.headlineLgMobile(color: palette.onSurface),
             ),
             const SizedBox(height: 4),
             Text(
-              'Enter your +993 mobile number to get your 6-digit passcode.',
+              '6 belgili tassyklama koduny almak üçin +993 belgiňizi giriziň.',
               style: AppTextStyles.bodyMd(color: palette.onSurfaceVariant),
             ),
           ],
@@ -432,7 +671,7 @@ class _PhoneStepSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Mobile Number',
+              'Telefon belgisi',
               style: AppTextStyles.labelMd(color: palette.onSurfaceVariant),
             ),
             const SizedBox(height: 6),
@@ -501,7 +740,7 @@ class _PhoneStepSection extends StatelessWidget {
                           focusNode: focusNode,
                           keyboardType: TextInputType.phone,
                           textInputAction: TextInputAction.done,
-                          maxLength: 11,
+                          maxLength: 14,
                           onSubmitted: (_) => onSubmit(),
                           style: AppTextStyles.titleMd(
                             color: palette.onSurface,
@@ -510,7 +749,7 @@ class _PhoneStepSection extends StatelessWidget {
                           cursorColor: palette.primary,
                           decoration: InputDecoration(
                             counterText: '',
-                            hintText: '65 00 00 00',
+                            hintText: '65 25 47 66',
                             hintStyle: AppTextStyles.titleMd(
                               color: palette.onSurfaceVariant,
                               tabular: true,
@@ -533,8 +772,9 @@ class _PhoneStepSection extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         _PrimaryEmeraldButton(
-          label: 'Continue',
+          label: 'Dowam et',
           trailingIcon: Icons.arrow_forward,
+          isLoading: isLoading,
           onPressed: onSubmit,
         ),
       ],
@@ -545,23 +785,33 @@ class _PhoneStepSection extends StatelessWidget {
 class _OtpStepSection extends StatelessWidget {
   const _OtpStepSection({
     required this.formattedPhone,
+    required this.isLoading,
+    required this.resendSecondsRemaining,
     required this.controllers,
     required this.focusNodes,
     required this.focusedStates,
     required this.onEditPhone,
+    required this.onResend,
+    required this.onOtpChanged,
     required this.onVerify,
   });
 
   final String formattedPhone;
+  final bool isLoading;
+  final int resendSecondsRemaining;
   final List<TextEditingController> controllers;
   final List<FocusNode> focusNodes;
   final List<bool> focusedStates;
   final VoidCallback onEditPhone;
+  final VoidCallback onResend;
+  final void Function(int index, String value) onOtpChanged;
   final VoidCallback onVerify;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final secondsText = resendSecondsRemaining.toString().padLeft(2, '0');
+    final canResend = resendSecondsRemaining == 0 && !isLoading;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -571,7 +821,7 @@ class _OtpStepSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Enter 6-digit code',
+              '6 belgili kody giriziň',
               style: AppTextStyles.headlineLgMobile(color: palette.onSurface),
             ),
             const SizedBox(height: 4),
@@ -584,7 +834,7 @@ class _OtpStepSection extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: 'Sent to ',
+                        text: 'Iberilen belgi: ',
                         style: AppTextStyles.bodyMd(
                           color: palette.onSurfaceVariant,
                         ),
@@ -599,7 +849,7 @@ class _OtpStepSection extends StatelessWidget {
                 GestureDetector(
                   onTap: onEditPhone,
                   child: Text(
-                    'Change',
+                    'Üýtget',
                     style: AppTextStyles.labelMd(
                       color: palette.secondary,
                       decoration: TextDecoration.underline,
@@ -620,11 +870,7 @@ class _OtpStepSection extends StatelessWidget {
                   controller: controllers[index],
                   focusNode: focusNodes[index],
                   isFocused: focusedStates[index],
-                  onChanged: (value) {
-                    if (value.isNotEmpty && index < 5) {
-                      focusNodes[index + 1].requestFocus();
-                    }
-                  },
+                  onChanged: (value) => onOtpChanged(index, value),
                   onBackspaceWhenEmpty: () {
                     if (index > 0) {
                       focusNodes[index - 1].requestFocus();
@@ -640,18 +886,20 @@ class _OtpStepSection extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Resend in 00:45',
+              resendSecondsRemaining > 0
+                  ? 'Täzeden ibermek: 00:$secondsText'
+                  : 'Täzeden ibermäge taýýar',
               style: AppTextStyles.bodySm(
                 color: palette.onSurfaceVariant,
                 tabular: true,
               ),
             ),
             GestureDetector(
-              onTap: () {},
+              onTap: canResend ? onResend : null,
               child: Text(
-                'Resend SMS',
+                'SMS-i täzeden iber',
                 style: AppTextStyles.labelSm(
-                  color: palette.primary,
+                  color: canResend ? palette.primary : palette.onSurfaceVariant,
                   decoration: TextDecoration.underline,
                 ),
               ),
@@ -660,8 +908,9 @@ class _OtpStepSection extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         _PrimaryEmeraldButton(
-          label: 'Verify & Sign In',
+          label: 'Tassykla we gir',
           leadingIcon: Icons.verified_user_outlined,
+          isLoading: isLoading,
           onPressed: onVerify,
         ),
       ],
@@ -726,7 +975,7 @@ class _OtpDigitBox extends StatelessWidget {
           focusNode: focusNode,
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
-          maxLength: 1,
+          maxLength: 6,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           onChanged: onChanged,
           style: AppTextStyles.headlineTitleLg(color: palette.onSurface),
@@ -747,12 +996,14 @@ class _PrimaryEmeraldButton extends StatelessWidget {
   const _PrimaryEmeraldButton({
     required this.label,
     required this.onPressed,
+    this.isLoading = false,
     this.leadingIcon,
     this.trailingIcon,
   });
 
   final String label;
   final VoidCallback onPressed;
+  final bool isLoading;
   final IconData? leadingIcon;
   final IconData? trailingIcon;
 
@@ -760,7 +1011,9 @@ class _PrimaryEmeraldButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.emerald,
+        color: isLoading
+            ? AppColors.emerald.withValues(alpha: 0.72)
+            : AppColors.emerald,
         borderRadius: BorderRadius.circular(AppRadii.md),
         boxShadow: const [
           BoxShadow(
@@ -774,24 +1027,35 @@ class _PrimaryEmeraldButton extends StatelessWidget {
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadii.md),
         child: InkWell(
-          onTap: onPressed,
+          onTap: isLoading ? null : onPressed,
           borderRadius: BorderRadius.circular(AppRadii.md),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (leadingIcon != null) ...[
-                  Icon(leadingIcon, size: 16, color: AppColors.onEmerald),
-                  const SizedBox(width: 8),
-                ],
-                Text(
-                  label,
-                  style: AppTextStyles.labelLg(),
-                ),
-                if (trailingIcon != null) ...[
-                  const SizedBox(width: 8),
-                  Icon(trailingIcon, size: 16, color: AppColors.onEmerald),
+                if (isLoading)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.onEmerald,
+                    ),
+                  )
+                else ...[
+                  if (leadingIcon != null) ...[
+                    Icon(leadingIcon, size: 16, color: AppColors.onEmerald),
+                    const SizedBox(width: 8),
+                  ],
+                  Text(
+                    label,
+                    style: AppTextStyles.labelLg(),
+                  ),
+                  if (trailingIcon != null) ...[
+                    const SizedBox(width: 8),
+                    Icon(trailingIcon, size: 16, color: AppColors.onEmerald),
+                  ],
                 ],
               ],
             ),
@@ -810,7 +1074,7 @@ class _MobileFooter extends StatelessWidget {
     final palette = context.palette;
 
     return Text(
-      'Demirýol Official Rail Ticketing',
+      'Demirýol Resmi Bilet Ulgamy',
       textAlign: TextAlign.center,
       style: AppTextStyles.bodySm(color: palette.onSurfaceVariant),
     );

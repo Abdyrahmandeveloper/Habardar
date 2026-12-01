@@ -1,0 +1,22 @@
+{
+  "NEXT_LOCALE": {
+    "value": "tk",
+    "domain": "railway.gov.tm",
+    "path": "/"
+  },
+  "rws_access": {
+    "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MjE2ODA1LCJmdWxsbmFtZSI6IkFiZHlyYWhtYW4gRMO2d2xldGd1bHnDvWV3IiwicGhvbmVfbnVtYmVyIjoiKzk5MzY1MjU0NzY2Iiwicm9sZSI6ImN1c3RvbWVyIiwiaXNfdmVyaWZpZWQiOnRydWUsInR5cCI6ImFjY2VzcyIsImlzcyI6InJ3c2FwaSIsImV4cCI6MTc5NjExNDA3NX0.Sxa-TtEcwFLRErT0LNSWqrGPQpu-p_xtKhC7qW7geeU",
+    "domain": "railway.gov.tm",
+    "path": "/"
+  },
+  "rws_refresh": {
+    "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MjE2ODA1LCJmdWxsbmFtZSI6IkFiZHlyYWhtYW4gRMO2d2xldGd1bHnDvWV3IiwicGhvbmVfbnVtYmVyIjoiKzk5MzY1MjU0NzY2Iiwicm9sZSI6ImN1c3RvbWVyIiwiaXNfdmVyaWZpZWQiOnRydWUsInR5cCI6InJlZnJlc2giLCJpc3MiOiJyd3NhcGkiLCJleHAiOjE4MDM4MDM2NzV9.SoLgnJ9uTrqstqU4RWf2p9uVUP28KzfwJ0sOqW17-qw",
+    "domain": "railway.gov.tm",
+    "path": "/"
+  },
+  "rws_session": {
+    "value": "A",
+    "domain": "railway.gov.tm",
+    "path": "/"
+  }
+}

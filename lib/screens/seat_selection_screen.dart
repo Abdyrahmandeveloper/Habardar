@@ -1,129 +1,60 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/api_models.dart';
+import '../providers/app_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_lottie.dart';
+import '../widgets/feedback_helpers.dart';
 import '../widgets/liquid_glass.dart';
+import 'passenger_screen.dart';
 
-class _WagonData {
-  const _WagonData({
-    required this.id,
-    required this.label,
-    required this.occupied,
-  });
-
-  final int id;
-  final String label;
-  final Set<int> occupied;
-
-  int get freeCount => 60 - occupied.length;
-  bool get isFull => freeCount == 0;
-}
-
-/// Wagon & 60-seat selection screen faithfully matching
-/// `demir_ol_seat_selection.html` with full light & dark mode support.
-class SeatSelectionScreen extends StatefulWidget {
+/// Wagon & live seat-map selection screen wired to `GET /api/checkout/seats?href=...`.
+class SeatSelectionScreen extends ConsumerStatefulWidget {
   const SeatSelectionScreen({
     super.key,
-    this.trainCode = '062Ş',
-    this.trainName = 'Hazar Express',
-    this.routeSubtitle = 'Aşgabat → Türkmenbaşy · 19:45',
-    this.initialClass = 'kupe',
+    required this.checkoutHref,
+    this.trainCode = '',
+    this.trainName = '',
+    this.routeSubtitle = '',
+    this.initialClass = '',
+    this.initialPrice = 0,
+    this.requiredPassengers = 1,
   });
 
+  final String checkoutHref;
   final String trainCode;
   final String trainName;
   final String routeSubtitle;
   final String initialClass;
+  final double initialPrice;
+  final int requiredPassengers;
 
   @override
-  State<SeatSelectionScreen> createState() => _SeatSelectionScreenState();
+  ConsumerState<SeatSelectionScreen> createState() =>
+      _SeatSelectionScreenState();
 }
 
-class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
-  static final List<_WagonData> _wagons = [
-    _WagonData(
-      id: 1,
-      label: 'Wagon 01',
-      occupied: {
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
-        15, 16, 17, 18, 19, 20, 21, 22,
-        25, 26, 27, 28, 29, 30, 31, 32,
-        35, 36, 37, 38,
-        41, 42, 43, 44, 45, 46,
-        49, 50, 51, 52,
-      },
-    ),
-    _WagonData(
-      id: 2,
-      label: 'Wagon 02',
-      occupied: {
-        1, 2, 3, 4, 5, 6,
-        9, 10, 11, 12, 13, 14,
-        17, 18,
-        21, 22, 23, 24,
-        27, 28, 29, 30,
-        33, 34,
-        37, 38, 39, 40,
-        43, 44, 45, 46,
-        49, 50,
-        53, 54, 55, 56, 57, 58, 59, 60,
-      },
-    ),
-    _WagonData(
-      id: 3,
-      label: 'Wagon 03',
-      occupied: {
-        for (int i = 1; i <= 52; i++) i,
-        55,
-        56,
-      },
-    ),
-    _WagonData(
-      id: 4,
-      label: 'Wagon 04',
-      occupied: {for (int i = 1; i <= 56; i++) i},
-    ),
-    _WagonData(
-      id: 5,
-      label: 'Wagon 05',
-      occupied: {
-        1, 2, 5, 6, 9, 10, 13, 14, 17, 18,
-        21, 22, 25, 26, 29, 30, 33, 34, 37, 38,
-        41, 42, 45, 46, 49, 50, 53, 54, 57, 58,
-      },
-    ),
-    _WagonData(
-      id: 6,
-      label: 'Wagon 06',
-      occupied: {for (int i = 1; i <= 60; i++) i},
-    ),
-  ];
-
-  late String _currentClass;
-  int _activeWagonId = 1;
+class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
+  int? _activeWagonId;
   bool _isProgrammaticScroll = false;
   bool _showEmptySelectionError = false;
 
-  late final Map<int, Set<int>> _selectedByWagon;
+  /// Selected `(wagon, seat)` pairs keyed by `seat.id` so every seat ID maps
+  /// cleanly back to its `CheckoutWagon` for `POST /api/checkout/book`.
+  final Map<int, ({CheckoutWagon wagon, SeatInfo seat})> _selectedSeats = {};
+
   late final ScrollController _feedScrollController;
   final GlobalKey _feedViewportKey = GlobalKey();
-  late final Map<int, GlobalKey> _wagonKeys;
-  late final Map<int, GlobalKey> _pillKeys;
+  final Map<int, GlobalKey> _wagonKeys = {};
+  final Map<int, GlobalKey> _pillKeys = {};
+  List<CheckoutWagon> _lastKnownWagons = const [];
 
   @override
   void initState() {
     super.initState();
-    _currentClass =
-        widget.initialClass.toLowerCase() == 'platskart' ? 'platskart' : 'kupe';
-    _selectedByWagon = {
-      1: {13, 14},
-      2: <int>{},
-      3: <int>{},
-      4: <int>{},
-      5: <int>{},
-      6: <int>{},
-    };
-    _wagonKeys = {for (final w in _wagons) w.id: GlobalKey()};
-    _pillKeys = {for (final w in _wagons) w.id: GlobalKey()};
     _feedScrollController = ScrollController()..addListener(_onFeedScroll);
   }
 
@@ -134,63 +65,37 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
     super.dispose();
   }
 
-  String get _classLabel => _currentClass == 'kupe' ? 'Kupe' : 'Platskart';
-  int get _classPrice => _currentClass == 'kupe' ? 85 : 45;
+  GlobalKey _wagonKeyFor(int wagonId) =>
+      _wagonKeys.putIfAbsent(wagonId, GlobalKey.new);
 
-  String _tierLabel(int seatNum) {
-    final pos = ((seatNum - 1) % 6) + 1;
-    if (pos == 1 || pos == 2) return '1 gat';
-    if (pos == 3 || pos == 4) return '2 gat';
-    return '3 gat';
-  }
+  GlobalKey _pillKeyFor(int wagonId) =>
+      _pillKeys.putIfAbsent(wagonId, GlobalKey.new);
 
-  _WagonData get _activeWagon =>
-      _wagons.firstWhere((w) => w.id == _activeWagonId);
-
-  int get _totalSelectedCount {
-    var count = 0;
-    for (final set in _selectedByWagon.values) {
-      count += set.length;
-    }
-    return count;
-  }
-
-  String get _summarySeatsText {
-    if (_showEmptySelectionError) {
-      return 'Please select at least 1 seat';
-    }
-    final selections = <String>[];
-    for (final w in _wagons) {
-      final arr = _selectedByWagon[w.id]!.toList()..sort();
-      if (arr.isNotEmpty) {
-        final formatted = arr
-            .map(
-              (n) => '${n.toString().padLeft(2, '0')}(${_tierLabel(n)})',
-            )
-            .join(', ');
-        selections.add('W${w.id.toString().padLeft(2, '0')}: $formatted');
+  CheckoutWagon _resolveActiveWagon(List<CheckoutWagon> wagons) {
+    if (_activeWagonId != null) {
+      for (final w in wagons) {
+        if (w.id == _activeWagonId) return w;
       }
     }
-    if (selections.isEmpty) {
-      return 'Tap any green seat to select';
+    for (final w in wagons) {
+      if (!w.isFull) return w;
     }
-    return selections.join(' · ');
+    return wagons.first;
   }
 
-  void _toggleClass() {
-    setState(() {
-      _currentClass = _currentClass == 'kupe' ? 'platskart' : 'kupe';
-    });
-  }
-
-  void _toggleSeat(int wagonId, int seatNum) {
+  void _toggleSeat(CheckoutWagon wagon, SeatInfo seat) {
+    if (!seat.available) return;
     setState(() {
       _showEmptySelectionError = false;
-      final selectedSet = _selectedByWagon[wagonId]!;
-      if (selectedSet.contains(seatNum)) {
-        selectedSet.remove(seatNum);
+      if (_selectedSeats.containsKey(seat.id)) {
+        _selectedSeats.remove(seat.id);
       } else {
-        selectedSet.add(seatNum);
+        // `/api/checkout/book` books a single seat_id per checkout request;
+        // when requiredPassengers == 1, replacing keeps selection single-tap smooth.
+        if (widget.requiredPassengers <= 1) {
+          _selectedSeats.clear();
+        }
+        _selectedSeats[seat.id] = (wagon: wagon, seat: seat);
       }
     });
   }
@@ -198,16 +103,18 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
   void _scrollPillIntoView(int wagonId) {
     final pillContext = _pillKeys[wagonId]?.currentContext;
     if (pillContext != null) {
-      Scrollable.ensureVisible(
-        pillContext,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-        alignment: 0.5,
+      unawaited(
+        Scrollable.ensureVisible(
+          pillContext,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          alignment: 0.5,
+        ),
       );
     }
   }
 
-  Future<void> _selectWagonFromStrip(_WagonData wagon) async {
+  Future<void> _selectWagonFromStrip(CheckoutWagon wagon) async {
     if (wagon.isFull) return;
     setState(() => _activeWagonId = wagon.id);
     _scrollPillIntoView(wagon.id);
@@ -228,7 +135,7 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
   }
 
   void _onFeedScroll() {
-    if (_isProgrammaticScroll || !mounted) return;
+    if (_isProgrammaticScroll || !mounted || _lastKnownWagons.isEmpty) return;
     final viewportBox =
         _feedViewportKey.currentContext?.findRenderObject() as RenderBox?;
     if (viewportBox == null || !viewportBox.hasSize) return;
@@ -236,8 +143,8 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
     final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
     final triggerY = viewportTop + 48;
 
-    var detectedId = _activeWagonId;
-    for (final w in _wagons) {
+    var detectedId = _activeWagonId ?? _lastKnownWagons.first.id;
+    for (final w in _lastKnownWagons) {
       if (w.isFull) continue;
       final ctx = _wagonKeys[w.id]?.currentContext;
       final box = ctx?.findRenderObject() as RenderBox?;
@@ -256,97 +163,370 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
     }
   }
 
-  void _onContinue() {
-    if (_totalSelectedCount == 0) {
+  String _summarySeatsText(String classLabel) {
+    if (_showEmptySelectionError) {
+      return 'Azyndan 1 orun saýlaň';
+    }
+    if (_selectedSeats.isEmpty) {
+      return 'Saýlamak üçin ýaşyl orna basyň';
+    }
+    return _selectedSeats.values
+        .map(
+          (entry) =>
+              'W${entry.wagon.number.padLeft(2, '0')}: ${entry.seat.label.padLeft(2, '0')}(${entry.seat.tierLabel})',
+        )
+        .join(' · ');
+  }
+
+  void _onContinue(CheckoutSeatsResponse data) {
+    if (_selectedSeats.isEmpty) {
       setState(() => _showEmptySelectionError = true);
       return;
     }
-    Navigator.of(context).pop();
+    final primary = _selectedSeats.values.first;
+    final extras = data.extras;
+    final extrasTotal = extras.extrasTotal(
+      beddingType: extras.beddingDefault,
+      hasMediaWifi: extras.mediaWifiDefault,
+      hasHygienicSupplies: extras.hygienicDefault,
+    );
+    final basePrice =
+        data.basePrice > 0 ? data.basePrice : widget.initialPrice;
+
+    final effectiveTrainCode = data.trainRunNumber.isNotEmpty
+        ? data.trainRunNumber
+        : widget.trainCode;
+
+    final draft = CheckoutBookingDraft(
+      checkoutHref: widget.checkoutHref,
+      tripId: data.tripId,
+      journeyId: data.journeyId,
+      seatId: primary.seat.id,
+      seatLabel: primary.seat.label,
+      trainWagonId: primary.wagon.id,
+      wagonNumber: primary.wagon.number,
+      wagonTypeId: primary.wagon.wagonTypeId,
+      wagonTypeTitle: primary.wagon.wagonTypeTitle,
+      trainCode: effectiveTrainCode,
+      beddingType: extras.beddingDefault,
+      hasMediaWifi: extras.mediaWifiDefault,
+      hasHygienicSupplies: extras.hygienicDefault,
+      extrasTotalTmt: extrasTotal,
+      basePriceTmt: basePrice,
+      defaultPhone: data.defaultPhone,
+      defaultEmail: data.defaultEmail,
+      savedPassengers: data.savedPassengers,
+    );
+
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PassengerScreen(
+            draft: draft,
+            extras: extras,
+            trainCode: effectiveTrainCode,
+            wagonClass: primary.wagon.wagonTypeTitle.isNotEmpty
+                ? primary.wagon.wagonTypeTitle
+                : widget.initialClass,
+            requiredPassengers: widget.requiredPassengers,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final selectedCount = _totalSelectedCount;
-    final totalPrice = selectedCount * _classPrice;
+    final seatsAsync = ref.watch(checkoutSeatsProvider(widget.checkoutHref));
 
     return Scaffold(
       backgroundColor: palette.surface,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: LiquidCanvasBackground()),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                _UnifiedStickyHeader(
-                  trainCode: widget.trainCode,
-                  trainName: widget.trainName,
-                  routeSubtitle: widget.routeSubtitle,
-                  classBadgeText: '$_classLabel · $_classPrice TMT',
-                  activeWagon: _activeWagon,
-                  wagons: _wagons,
-                  pillKeys: _pillKeys,
-                  onBack: () => Navigator.of(context).pop(),
-                  onToggleClass: _toggleClass,
-                  onSelectWagon: _selectWagonFromStrip,
-                ),
-                Expanded(
-                  key: _feedViewportKey,
-                  child: SingleChildScrollView(
-                    controller: _feedScrollController,
-                    padding: EdgeInsets.fromLTRB(
-                      12,
-                      4,
-                      12,
-                      144 + bottomInset,
+      body: seatsAsync.when(
+        loading: () => _SeatsLoadingView(
+          trainCode: widget.trainCode,
+          trainName: widget.trainName.isNotEmpty
+              ? widget.trainName
+              : 'Demirýol ${widget.trainCode}',
+          routeSubtitle: widget.routeSubtitle,
+          onBack: () => Navigator.of(context).pop(),
+        ),
+        error: (error, _) => _SeatsErrorView(
+          trainCode: widget.trainCode,
+          message: error.toString(),
+          onBack: () => Navigator.of(context).pop(),
+          onRetry: () =>
+              ref.invalidate(checkoutSeatsProvider(widget.checkoutHref)),
+        ),
+        data: (data) {
+          if (data.wagons.isEmpty) {
+            return _SeatsErrorView(
+              trainCode: widget.trainCode,
+              message: 'Bu otly üçin elýeterli wagon tapylmady.',
+              onBack: () => Navigator.of(context).pop(),
+              onRetry: () =>
+                  ref.invalidate(checkoutSeatsProvider(widget.checkoutHref)),
+            );
+          }
+
+          _lastKnownWagons = data.wagons;
+          final activeWagon = _resolveActiveWagon(data.wagons);
+          final trainCode = data.trainRunNumber.isNotEmpty
+              ? data.trainRunNumber
+              : widget.trainCode;
+          final trainName = widget.trainName.isNotEmpty
+              ? widget.trainName
+              : 'Demirýol $trainCode';
+          final routeSubtitle = data.source.isNotEmpty && data.destination.isNotEmpty
+              ? '${data.source} → ${data.destination}'
+              : widget.routeSubtitle;
+          final classLabel = activeWagon.wagonTypeTitle.isNotEmpty
+              ? activeWagon.wagonTypeTitle
+              : widget.initialClass;
+
+          final selectedCount = _selectedSeats.length;
+          final basePrice =
+              data.basePrice > 0 ? data.basePrice : widget.initialPrice;
+          final extrasTotal = data.extras.extrasTotal(
+            beddingType: data.extras.beddingDefault,
+            hasMediaWifi: data.extras.mediaWifiDefault,
+            hasHygienicSupplies: data.extras.hygienicDefault,
+          );
+          final totalWithExtras =
+              (basePrice * (selectedCount > 0 ? selectedCount : 1)) +
+                  (selectedCount > 0 ? extrasTotal : 0);
+
+          return Stack(
+            children: [
+              const Positioned.fill(child: LiquidCanvasBackground()),
+              SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    _UnifiedStickyHeader(
+                      trainCode: trainCode,
+                      trainName: trainName,
+                      routeSubtitle: routeSubtitle,
+                      classBadgeText: classLabel,
+                      activeWagon: activeWagon,
+                      wagons: data.wagons,
+                      pillKeyBuilder: _pillKeyFor,
+                      onBack: () => Navigator.of(context).pop(),
+                      onSelectWagon: (w) =>
+                          unawaited(_selectWagonFromStrip(w)),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: List.generate(_wagons.length, (index) {
-                        final wagon = _wagons[index];
-                        return Padding(
-                          padding: EdgeInsets.only(
-                            bottom: index < _wagons.length - 1 ? 20 : 0,
-                          ),
-                          child: _WagonBlock(
-                            key: _wagonKeys[wagon.id],
-                            wagon: wagon,
-                            classLabel: _classLabel,
-                            selectedSeats: _selectedByWagon[wagon.id]!,
-                            tierLabelBuilder: _tierLabel,
-                            onSeatTap: (seatNum) =>
-                                _toggleSeat(wagon.id, seatNum),
-                          ),
-                        );
-                      }),
+                    Expanded(
+                      key: _feedViewportKey,
+                      child: SingleChildScrollView(
+                        controller: _feedScrollController,
+                        padding: EdgeInsets.fromLTRB(
+                          12,
+                          4,
+                          12,
+                          144 + bottomInset,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: List.generate(data.wagons.length, (index) {
+                            final wagon = data.wagons[index];
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                bottom:
+                                    index < data.wagons.length - 1 ? 20 : 0,
+                              ),
+                              child: _WagonBlock(
+                                key: _wagonKeyFor(wagon.id),
+                                wagon: wagon,
+                                selectedSeatIds: _selectedSeats.keys.toSet(),
+                                onSeatTap: (seat) => _toggleSeat(wagon, seat),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12 + bottomInset,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 448),
+                    child: _BottomSeatCheckoutBar(
+                      summarySeatsText: _summarySeatsText(classLabel),
+                      summaryMetaText: selectedCount > 0
+                          ? '$selectedCount orun saýlandy · $classLabel'
+                          : 'Orun saýlanmady · $classLabel',
+                      totalPriceText: selectedCount > 0
+                          ? (basePrice > 0
+                              ? '${formatTmtAmount(totalWithExtras)} TMT'
+                              : '+$extrasTotal TMT goşmaça')
+                          : (basePrice > 0
+                              ? '${formatTmtAmount(basePrice)} TMT · ${data.totalAvailable} boş'
+                              : '${data.totalAvailable} boş'),
+                      onContinue: () => _onContinue(data),
                     ),
                   ),
                 ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SeatsLoadingView extends StatelessWidget {
+  const _SeatsLoadingView({
+    required this.trainCode,
+    required this.trainName,
+    required this.routeSubtitle,
+    required this.onBack,
+  });
+
+  final String trainCode;
+  final String trainName;
+  final String routeSubtitle;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Stack(
+      children: [
+        const Positioned.fill(child: LiquidCanvasBackground()),
+        SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: onBack,
+                      icon: Icon(Icons.arrow_back, color: palette.onSurface),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            trainName,
+                            style: AppTextStyles.headlineTitleMd(
+                              color: palette.onSurface,
+                            ),
+                          ),
+                          if (routeSubtitle.isNotEmpty)
+                            Text(
+                              routeSubtitle,
+                              style: AppTextStyles.bodySm(
+                                color: palette.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: AppLottieShowcaseCard(
+                      assetPath: AppAnimations.ticketScanLoader,
+                      animationHeight: 195,
+                      fallbackIcon: Icons.event_seat_outlined,
+                      child: Text(
+                        'Orun kartasy ýüklenýär...',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodyMd(
+                          color: AppColors.lightOnSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SeatsErrorView extends StatelessWidget {
+  const _SeatsErrorView({
+    required this.trainCode,
+    required this.message,
+    required this.onBack,
+    required this.onRetry,
+  });
+
+  final String trainCode;
+  final String message;
+  final VoidCallback onBack;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Stack(
+      children: [
+        const Positioned.fill(child: LiquidCanvasBackground()),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: IconButton(
+                    onPressed: onBack,
+                    icon: Icon(Icons.arrow_back, color: palette.onSurface),
+                  ),
+                ),
+                const Spacer(),
+                AppLottieShowcaseCard(
+                  assetPath: AppAnimations.brokenWifi,
+                  animationHeight: 190,
+                  borderColor: palette.error.withValues(alpha: 0.45),
+                  fallbackIcon: Icons.error_outline,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        message,
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodyMd(
+                          color: AppColors.lightOnSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: onRetry,
+                        icon: const Icon(Icons.refresh, size: 16),
+                        label: const Text('Gaýtadan synanyş'),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
               ],
             ),
           ),
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 12 + bottomInset,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 448),
-                child: _BottomSeatCheckoutBar(
-                  summarySeatsText: _summarySeatsText,
-                  summaryMetaText: selectedCount > 0
-                      ? '$selectedCount ${selectedCount == 1 ? 'seat' : 'seats'} selected · $_classLabel'
-                      : 'No seats selected · $_classLabel',
-                  totalPriceText: '$totalPrice TMT',
-                  onContinue: _onContinue,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -359,9 +539,8 @@ class _UnifiedStickyHeader extends StatelessWidget {
     required this.classBadgeText,
     required this.activeWagon,
     required this.wagons,
-    required this.pillKeys,
+    required this.pillKeyBuilder,
     required this.onBack,
-    required this.onToggleClass,
     required this.onSelectWagon,
   });
 
@@ -369,12 +548,11 @@ class _UnifiedStickyHeader extends StatelessWidget {
   final String trainName;
   final String routeSubtitle;
   final String classBadgeText;
-  final _WagonData activeWagon;
-  final List<_WagonData> wagons;
-  final Map<int, GlobalKey> pillKeys;
+  final CheckoutWagon activeWagon;
+  final List<CheckoutWagon> wagons;
+  final GlobalKey Function(int wagonId) pillKeyBuilder;
   final VoidCallback onBack;
-  final VoidCallback onToggleClass;
-  final ValueChanged<_WagonData> onSelectWagon;
+  final ValueChanged<CheckoutWagon> onSelectWagon;
 
   @override
   Widget build(BuildContext context) {
@@ -401,7 +579,6 @@ class _UnifiedStickyHeader extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Row 1: Back + Train Info + Class Toggle
             Row(
               children: [
                 GestureDetector(
@@ -409,7 +586,7 @@ class _UnifiedStickyHeader extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   child: Semantics(
                     button: true,
-                    label: 'Back to trains',
+                    label: 'Otlylara gaýt',
                     child: GlassContainer(
                       borderRadius: BorderRadius.circular(AppRadii.full),
                       backgroundColor: palette.glassPillBg,
@@ -481,29 +658,36 @@ class _UnifiedStickyHeader extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: onToggleClass,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.secondaryContainer,
-                      borderRadius: BorderRadius.circular(AppRadii.full),
-                    ),
-                    child: Text(
-                      classBadgeText,
-                      style: AppTextStyles.labelSm(
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.secondaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.full),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        wagonClassIcon(classBadgeText),
+                        size: 14,
                         color: palette.onSecondaryContainer,
                       ),
-                    ),
+                      const SizedBox(width: 5),
+                      Text(
+                        classBadgeText,
+                        style: AppTextStyles.labelSm(
+                          color: palette.onSecondaryContainer,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
-            // Row 2: Select Wagon Header + Horizontal Auto-Syncing Strip
             Container(
               decoration: BoxDecoration(
                 border: Border(
@@ -518,13 +702,13 @@ class _UnifiedStickyHeader extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Select Wagon',
+                        'Wagon saýlaň',
                         style: AppTextStyles.labelLg(color: palette.onSurface),
                       ),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          '${activeWagon.label} · ${activeWagon.freeCount} free · 60 seats',
+                          'Wagon ${activeWagon.number} · ${activeWagon.availableCount} boş · ${activeWagon.totalSeats} orun',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.labelSm(
@@ -548,7 +732,7 @@ class _UnifiedStickyHeader extends StatelessWidget {
                             right: index < wagons.length - 1 ? 6 : 0,
                           ),
                           child: _WagonStripPill(
-                            key: pillKeys[wagon.id],
+                            key: pillKeyBuilder(wagon.id),
                             wagon: wagon,
                             isActive: isActive,
                             onTap: () => onSelectWagon(wagon),
@@ -561,7 +745,6 @@ class _UnifiedStickyHeader extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            // Row 3: Compact Legend & 3-Tier Key
             Container(
               decoration: BoxDecoration(
                 border: Border(
@@ -575,7 +758,7 @@ class _UnifiedStickyHeader extends StatelessWidget {
                   Row(
                     children: [
                       _LegendItem(
-                        label: 'Free',
+                        label: 'Boş',
                         box: Container(
                           width: 12,
                           height: 12,
@@ -591,7 +774,7 @@ class _UnifiedStickyHeader extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                       _LegendItem(
-                        label: 'Taken',
+                        label: 'Alnan',
                         box: Container(
                           width: 12,
                           height: 12,
@@ -604,7 +787,7 @@ class _UnifiedStickyHeader extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                       _LegendItem(
-                        label: 'Yours',
+                        label: 'Saýlanan',
                         box: Container(
                           width: 12,
                           height: 12,
@@ -640,7 +823,7 @@ class _WagonStripPill extends StatelessWidget {
     required this.onTap,
   });
 
-  final _WagonData wagon;
+  final CheckoutWagon wagon;
   final bool isActive;
   final VoidCallback onTap;
 
@@ -648,7 +831,8 @@ class _WagonStripPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final isFull = wagon.isFull;
-    final statusText = isFull ? 'Full' : '${wagon.freeCount}';
+    final statusText = isFull ? 'Doly' : '${wagon.availableCount}';
+    final label = 'Wagon ${wagon.number.padLeft(2, '0')}';
 
     if (isFull) {
       return Container(
@@ -659,7 +843,7 @@ class _WagonStripPill extends StatelessWidget {
           border: Border.all(color: palette.outlineVariant),
         ),
         child: Text(
-          '${wagon.label} · $statusText',
+          '$label · $statusText',
           style: AppTextStyles.labelSm(
             color: palette.onSurfaceVariant,
             tabular: true,
@@ -676,19 +860,12 @@ class _WagonStripPill extends StatelessWidget {
           decoration: BoxDecoration(
             color: palette.primary,
             borderRadius: BorderRadius.circular(AppRadii.full),
-            boxShadow: const [
-              BoxShadow(
-                color: Color.fromRGBO(0, 0, 0, 0.05),
-                blurRadius: 2,
-                offset: Offset(0, 1),
-              ),
-            ],
           ),
           child: Text.rich(
             TextSpan(
               children: [
                 TextSpan(
-                  text: '${wagon.label} · ',
+                  text: '$label · ',
                   style: AppTextStyles.labelSm(
                     color: palette.onPrimary,
                     tabular: true,
@@ -731,7 +908,7 @@ class _WagonStripPill extends StatelessWidget {
           TextSpan(
             children: [
               TextSpan(
-                text: '${wagon.label} · ',
+                text: '$label · ',
                 style: AppTextStyles.labelSm(
                   color: palette.onSurface,
                   tabular: true,
@@ -753,10 +930,7 @@ class _WagonStripPill extends StatelessWidget {
 }
 
 class _LegendItem extends StatelessWidget {
-  const _LegendItem({
-    required this.label,
-    required this.box,
-  });
+  const _LegendItem({required this.label, required this.box});
 
   final String label;
   final Widget box;
@@ -783,23 +957,26 @@ class _WagonBlock extends StatelessWidget {
   const _WagonBlock({
     super.key,
     required this.wagon,
-    required this.classLabel,
-    required this.selectedSeats,
-    required this.tierLabelBuilder,
+    required this.selectedSeatIds,
     required this.onSeatTap,
   });
 
-  final _WagonData wagon;
-  final String classLabel;
-  final Set<int> selectedSeats;
-  final String Function(int) tierLabelBuilder;
-  final ValueChanged<int> onSeatTap;
+  final CheckoutWagon wagon;
+  final Set<int> selectedSeatIds;
+  final ValueChanged<SeatInfo> onSeatTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final isFull = wagon.isFull;
-    final wagonNumber = wagon.id.toString().padLeft(2, '0');
+    final wagonNumber = wagon.number.padLeft(2, '0');
+
+    // Group seats into compartments of up to 6 seats (2 rows x 3 cols).
+    final compartments = <List<SeatInfo>>[];
+    for (var i = 0; i < wagon.seats.length; i += 6) {
+      final end = (i + 6 < wagon.seats.length) ? i + 6 : wagon.seats.length;
+      compartments.add(wagon.seats.sublist(i, end));
+    }
 
     return GlassContainer(
       borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -850,7 +1027,7 @@ class _WagonBlock extends StatelessWidget {
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          '$classLabel · 60 Seats',
+                          '${wagon.wagonTypeTitle} · ${wagon.totalSeats} orun',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.headlineTitleMd(
@@ -874,7 +1051,7 @@ class _WagonBlock extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadii.full),
                   ),
                   child: Text(
-                    isFull ? 'Full' : '${wagon.freeCount} free',
+                    isFull ? 'Doly' : '${wagon.availableCount} boş',
                     style: AppTextStyles.labelSm(
                       color: isFull
                           ? palette.onSurfaceVariant
@@ -887,7 +1064,7 @@ class _WagonBlock extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          if (isFull)
+          if (isFull || compartments.isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
               decoration: BoxDecoration(
@@ -896,7 +1073,7 @@ class _WagonBlock extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: Text(
-                '${wagon.label} has no available seats.',
+                'Wagon $wagonNumber has no available seats.',
                 style: AppTextStyles.bodySm(color: palette.onSurfaceVariant),
               ),
             )
@@ -932,18 +1109,25 @@ class _WagonBlock extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Column(
-                      children: List.generate(10, (secIndex) {
-                        final base = secIndex * 6;
+                      children: List.generate(compartments.length, (secIndex) {
+                        final group = compartments[secIndex];
+                        final topSeats = <SeatInfo>[];
+                        final bottomSeats = <SeatInfo>[];
+                        for (var i = 0; i < group.length; i++) {
+                          if (i.isEven) {
+                            topSeats.add(group[i]);
+                          } else {
+                            bottomSeats.add(group[i]);
+                          }
+                        }
                         return Padding(
                           padding: EdgeInsets.only(
-                            bottom: secIndex < 9 ? 6 : 0,
+                            bottom: secIndex < compartments.length - 1 ? 6 : 0,
                           ),
                           child: _CompartmentCard(
-                            topSeats: [base + 1, base + 3, base + 5],
-                            bottomSeats: [base + 2, base + 4, base + 6],
-                            occupied: wagon.occupied,
-                            selected: selectedSeats,
-                            tierLabelBuilder: tierLabelBuilder,
+                            topSeats: topSeats,
+                            bottomSeats: bottomSeats,
+                            selectedSeatIds: selectedSeatIds,
                             onSeatTap: onSeatTap,
                           ),
                         );
@@ -980,7 +1164,7 @@ class _WagonBlock extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    wagon.label,
+                    'Wagon $wagonNumber',
                     style: AppTextStyles.labelSm(
                       color: palette.onSurfaceVariant,
                     ),
@@ -999,18 +1183,14 @@ class _CompartmentCard extends StatelessWidget {
   const _CompartmentCard({
     required this.topSeats,
     required this.bottomSeats,
-    required this.occupied,
-    required this.selected,
-    required this.tierLabelBuilder,
+    required this.selectedSeatIds,
     required this.onSeatTap,
   });
 
-  final List<int> topSeats;
-  final List<int> bottomSeats;
-  final Set<int> occupied;
-  final Set<int> selected;
-  final String Function(int) tierLabelBuilder;
-  final ValueChanged<int> onSeatTap;
+  final List<SeatInfo> topSeats;
+  final List<SeatInfo> bottomSeats;
+  final Set<int> selectedSeatIds;
+  final ValueChanged<SeatInfo> onSeatTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1034,21 +1214,20 @@ class _CompartmentCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 6, 8, 6),
           child: Column(
             children: [
-              _SeatRow(
-                seats: topSeats,
-                occupied: occupied,
-                selected: selected,
-                tierLabelBuilder: tierLabelBuilder,
-                onSeatTap: onSeatTap,
-              ),
-              const SizedBox(height: 4),
-              _SeatRow(
-                seats: bottomSeats,
-                occupied: occupied,
-                selected: selected,
-                tierLabelBuilder: tierLabelBuilder,
-                onSeatTap: onSeatTap,
-              ),
+              if (topSeats.isNotEmpty)
+                _SeatRow(
+                  seats: topSeats,
+                  selectedSeatIds: selectedSeatIds,
+                  onSeatTap: onSeatTap,
+                ),
+              if (topSeats.isNotEmpty && bottomSeats.isNotEmpty)
+                const SizedBox(height: 4),
+              if (bottomSeats.isNotEmpty)
+                _SeatRow(
+                  seats: bottomSeats,
+                  selectedSeatIds: selectedSeatIds,
+                  onSeatTap: onSeatTap,
+                ),
             ],
           ),
         ),
@@ -1100,32 +1279,26 @@ class _CompartmentCard extends StatelessWidget {
 class _SeatRow extends StatelessWidget {
   const _SeatRow({
     required this.seats,
-    required this.occupied,
-    required this.selected,
-    required this.tierLabelBuilder,
+    required this.selectedSeatIds,
     required this.onSeatTap,
   });
 
-  final List<int> seats;
-  final Set<int> occupied;
-  final Set<int> selected;
-  final String Function(int) tierLabelBuilder;
-  final ValueChanged<int> onSeatTap;
+  final List<SeatInfo> seats;
+  final Set<int> selectedSeatIds;
+  final ValueChanged<SeatInfo> onSeatTap;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: List.generate(seats.length, (index) {
-        final seatNum = seats[index];
+        final seat = seats[index];
         return Expanded(
           child: Padding(
             padding: EdgeInsets.only(right: index < seats.length - 1 ? 4 : 0),
             child: _SeatButton(
-              seatNum: seatNum,
-              tierLabel: tierLabelBuilder(seatNum),
-              isOccupied: occupied.contains(seatNum),
-              isSelected: selected.contains(seatNum),
-              onTap: () => onSeatTap(seatNum),
+              seat: seat,
+              isSelected: selectedSeatIds.contains(seat.id),
+              onTap: () => onSeatTap(seat),
             ),
           ),
         );
@@ -1136,23 +1309,20 @@ class _SeatRow extends StatelessWidget {
 
 class _SeatButton extends StatelessWidget {
   const _SeatButton({
-    required this.seatNum,
-    required this.tierLabel,
-    required this.isOccupied,
+    required this.seat,
     required this.isSelected,
     required this.onTap,
   });
 
-  final int seatNum;
-  final String tierLabel;
-  final bool isOccupied;
+  final SeatInfo seat;
   final bool isSelected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final numStr = seatNum.toString().padLeft(2, '0');
+    final numStr = seat.label.padLeft(2, '0');
+    final isOccupied = !seat.available;
 
     final Color backgroundColor;
     final Color textColor;
@@ -1207,7 +1377,7 @@ class _SeatButton extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  tierLabel,
+                  seat.tierLabel,
                   style: AppTextStyles.labelSm(color: textColor),
                 ),
               ),
@@ -1254,10 +1424,7 @@ class _DashedBorderContainer extends StatelessWidget {
 }
 
 class _DashedRRectPainter extends CustomPainter {
-  const _DashedRRectPainter({
-    required this.radius,
-    required this.color,
-  });
+  const _DashedRRectPainter({required this.radius, required this.color});
 
   final double radius;
   final Color color;
@@ -1391,7 +1558,7 @@ class _BottomSeatCheckoutBar extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          'Continue to Passenger Details',
+                          'Ýolagçy maglumatlaryna geç',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.labelLg(),

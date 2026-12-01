@@ -14,14 +14,14 @@ abstract final class AppColors {
   static const Color lightPrimary = Color(0xFF0F172A);
   static const Color lightOnPrimary = Color(0xFFFFFFFF);
   static const Color lightError = Color(0xFFBA1A1A);
-  static const Color lightSurface = Color(0xFFF8FAFC);
+  static const Color lightSurface = Color(0xFFF4F7F6);
   static const Color lightSurfaceContainerLowest = Color(0xFFFFFFFF);
-  static const Color lightSurfaceContainerLow = Color(0xFFF1F5F9);
-  static const Color lightSurfaceContainer = Color(0xFFE2E8F0);
-  static const Color lightSurfaceContainerHigh = Color(0xFFCBD5E1);
+  static const Color lightSurfaceContainerLow = Color(0xFFEEF2F1);
+  static const Color lightSurfaceContainer = Color(0xFFE2E8E6);
+  static const Color lightSurfaceContainerHigh = Color(0xFFD1DBD8);
   static const Color lightOnSurface = Color(0xFF0F172A);
   static const Color lightOnSurfaceVariant = Color(0xFF475569);
-  static const Color lightOutlineVariant = Color(0xFFCBD5E1);
+  static const Color lightOutlineVariant = Color(0xFFCBD5D2);
 
   static const Color darkPrimary = Color(0xFFE2E8F0);
   static const Color darkOnPrimary = Color(0xFF0F172A);
@@ -30,14 +30,14 @@ abstract final class AppColors {
   static const Color darkSecondaryContainer = Color(0xFF064E3B);
   static const Color darkOnSecondaryContainer = Color(0xFFD1FAE5);
   static const Color darkError = Color(0xFFFFB4AB);
-  static const Color darkSurface = Color(0xFF0B1120);
-  static const Color darkSurfaceContainerLowest = Color(0xFF0F172A);
-  static const Color darkSurfaceContainerLow = Color(0xFF1E293B);
-  static const Color darkSurfaceContainer = Color(0xFF334155);
-  static const Color darkSurfaceContainerHigh = Color(0xFF475569);
-  static const Color darkOnSurface = Color(0xFFF8FAFC);
+  static const Color darkSurface = Color(0xFF0A0F14);
+  static const Color darkSurfaceContainerLowest = Color(0xFF111820);
+  static const Color darkSurfaceContainerLow = Color(0xFF18222C);
+  static const Color darkSurfaceContainer = Color(0xFF23303D);
+  static const Color darkSurfaceContainerHigh = Color(0xFF324252);
+  static const Color darkOnSurface = Color(0xFFF1F5F9);
   static const Color darkOnSurfaceVariant = Color(0xFF94A3B8);
-  static const Color darkOutlineVariant = Color(0xFF334155);
+  static const Color darkOutlineVariant = Color(0xFF273544);
 }
 
 /// Radius tokens extracted directly from Stitch config.
@@ -119,13 +119,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
     onSurface: AppColors.lightOnSurface,
     onSurfaceVariant: AppColors.lightOnSurfaceVariant,
     outlineVariant: AppColors.lightOutlineVariant,
-    cardShadowColor: Color.fromRGBO(15, 23, 42, 0.06),
-    glassPanelBg: Color.fromRGBO(255, 255, 255, 0.78),
-    glassPanelBorder: Color.fromRGBO(255, 255, 255, 0.9),
-    glassPillBg: Color.fromRGBO(255, 255, 255, 0.30),
-    glassPillBorder: Color.fromRGBO(255, 255, 255, 0.38),
+    cardShadowColor: Color.fromRGBO(15, 23, 42, 0.05),
+    glassPanelBg: Color.fromRGBO(255, 255, 255, 0.88),
+    glassPanelBorder: Color.fromRGBO(203, 213, 210, 0.70),
+    glassPillBg: Color.fromRGBO(255, 255, 255, 0.72),
+    glassPillBorder: Color.fromRGBO(203, 213, 210, 0.75),
     floatingNavBg: Color.fromRGBO(255, 255, 255, 0.05),
-    floatingNavBorder: Color.fromRGBO(255, 255, 255, 0.18),
+    floatingNavBorder: Color.fromRGBO(15, 23, 42, 0.16),
     highlightedWagonBg: Color(0x4DD1FAE5),
   );
 
@@ -145,13 +145,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
     onSurface: AppColors.darkOnSurface,
     onSurfaceVariant: AppColors.darkOnSurfaceVariant,
     outlineVariant: AppColors.darkOutlineVariant,
-    cardShadowColor: Color.fromRGBO(0, 0, 0, 0.35),
-    glassPanelBg: Color.fromRGBO(15, 23, 42, 0.76),
-    glassPanelBorder: Color.fromRGBO(51, 65, 85, 0.85),
-    glassPillBg: Color.fromRGBO(30, 41, 59, 0.22),
-    glassPillBorder: Color.fromRGBO(71, 85, 105, 0.22),
-    floatingNavBg: Color.fromRGBO(15, 23, 42, 0.06),
-    floatingNavBorder: Color.fromRGBO(71, 85, 105, 0.15),
+    cardShadowColor: Color.fromRGBO(0, 0, 0, 0.38),
+    glassPanelBg: Color.fromRGBO(17, 24, 32, 0.88),
+    glassPanelBorder: Color.fromRGBO(39, 53, 68, 0.85),
+    glassPillBg: Color.fromRGBO(24, 34, 44, 0.65),
+    glassPillBorder: Color.fromRGBO(50, 66, 82, 0.60),
+    floatingNavBg: Color.fromRGBO(17, 24, 32, 0.06),
+    floatingNavBorder: Color.fromRGBO(255, 255, 255, 0.28),
     highlightedWagonBg: Color.fromRGBO(6, 78, 59, 0.35),
   );
 

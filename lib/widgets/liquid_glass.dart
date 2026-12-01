@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Multi-layered radial + linear gradient background adapting between light
-/// and dark liquid-glass canvases.
+/// Clean, color-theory-driven canvas background adapting between Light
+/// (Mineral Alabaster) and Dark (Midnight Rail Slate) themes.
 class LiquidCanvasBackground extends StatelessWidget {
   const LiquidCanvasBackground({super.key});
 
@@ -30,82 +30,22 @@ class _LiquidCanvasPainter extends CustomPainter {
 
     final basePaint = Paint()
       ..shader = LinearGradient(
-        begin: const Alignment(-0.42, -0.91),
-        end: const Alignment(0.42, 0.91),
-        stops: const [0.0, 0.45, 1.0],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.55, 1.0],
         colors: isDark
             ? const [
-                Color(0xFF0B1120),
-                Color(0xFF0F172A),
-                Color(0xFF0B1120),
+                Color(0xFF0D141B),
+                Color(0xFF0A0F14),
+                Color(0xFF080C10),
               ]
             : const [
-                Color(0xFFF0F9FF),
-                Color(0xFFECFEFF),
-                Color(0xFFF8FAFC),
+                Color(0xFFF7FAF9),
+                Color(0xFFF4F7F6),
+                Color(0xFFEDF2F0),
               ],
       ).createShader(rect);
     canvas.drawRect(rect, basePaint);
-
-    final extent = size.longestSide;
-
-    void drawGlow(Offset centerFraction, Color color, double radiusStop) {
-      final center = Offset(
-        size.width * centerFraction.dx,
-        size.height * centerFraction.dy,
-      );
-      final radius = extent * radiusStop;
-      final paint = Paint()
-        ..shader = RadialGradient(
-          colors: [color, color.withValues(alpha: 0)],
-          stops: const [0.0, 1.0],
-        ).createShader(Rect.fromCircle(center: center, radius: radius));
-      canvas.drawRect(rect, paint);
-    }
-
-    if (isDark) {
-      drawGlow(
-        const Offset(0.12, 0.14),
-        const Color.fromRGBO(56, 189, 248, 0.16),
-        0.45,
-      );
-      drawGlow(
-        const Offset(0.86, 0.18),
-        const Color.fromRGBO(16, 185, 129, 0.16),
-        0.44,
-      );
-      drawGlow(
-        const Offset(0.78, 0.72),
-        const Color.fromRGBO(245, 158, 11, 0.10),
-        0.45,
-      );
-      drawGlow(
-        const Offset(0.18, 0.82),
-        const Color.fromRGBO(56, 189, 248, 0.12),
-        0.44,
-      );
-    } else {
-      drawGlow(
-        const Offset(0.12, 0.14),
-        const Color.fromRGBO(56, 189, 248, 0.24),
-        0.45,
-      );
-      drawGlow(
-        const Offset(0.86, 0.18),
-        const Color.fromRGBO(16, 185, 129, 0.22),
-        0.44,
-      );
-      drawGlow(
-        const Offset(0.78, 0.72),
-        const Color.fromRGBO(245, 158, 11, 0.14),
-        0.45,
-      );
-      drawGlow(
-        const Offset(0.18, 0.82),
-        const Color.fromRGBO(56, 189, 248, 0.18),
-        0.44,
-      );
-    }
   }
 
   @override
@@ -174,7 +114,7 @@ class ThemeTogglePillButton extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       child: Semantics(
         button: true,
-        label: palette.isDark ? 'Switch to light mode' : 'Switch to dark mode',
+        label: palette.isDark ? 'Ýagty tema geç' : 'Garaňky tema geç',
         child: GlassContainer(
           borderRadius: BorderRadius.circular(AppRadii.full),
           backgroundColor: palette.glassPillBg,
@@ -279,7 +219,7 @@ class AppTopBar extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          isProfileTab ? 'Verified' : 'Live Seats',
+                          isProfileTab ? 'Tassyklanan' : 'Göni orunlar',
                           style:
                               AppTextStyles.labelSm(color: palette.onSurface),
                         ),
@@ -313,19 +253,22 @@ class FloatingBottomNavBar extends StatefulWidget {
 }
 
 class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late AnimationController _ctrl;
+  late AnimationController _swellCtrl;
   late Animation<double> _indexAnim;
+  bool _isDragging = false;
+  double _dragIndex = 0.0;
 
   static const _items = [
-    (label: 'Home', icon: Icons.home_outlined, activeIcon: Icons.home),
-    (label: 'Trains', icon: Icons.train_outlined, activeIcon: Icons.train),
+    (label: 'Baş sahypa', icon: Icons.home_outlined, activeIcon: Icons.home),
+    (label: 'Otlylar', icon: Icons.train_outlined, activeIcon: Icons.train),
     (
-      label: 'Tickets',
+      label: 'Biletler',
       icon: Icons.confirmation_number_outlined,
       activeIcon: Icons.confirmation_number,
     ),
-    (label: 'Profile', icon: Icons.person_outline, activeIcon: Icons.person),
+    (label: 'Profil', icon: Icons.person_outline, activeIcon: Icons.person),
   ];
 
   @override
@@ -335,8 +278,13 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
       duration: const Duration(milliseconds: 260),
       vsync: this,
     );
+    _swellCtrl = AnimationController(
+      duration: const Duration(milliseconds: 160),
+      vsync: this,
+    );
     // Start already at the correct position – no animation on first build.
     final v = widget.selectedIndex.toDouble();
+    _dragIndex = v;
     _indexAnim = Tween<double>(begin: v, end: v).animate(
       CurvedAnimation(parent: _ctrl, curve: Curves.easeInOutCubic),
     );
@@ -345,7 +293,7 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
   @override
   void didUpdateWidget(FloatingBottomNavBar old) {
     super.didUpdateWidget(old);
-    if (old.selectedIndex != widget.selectedIndex) {
+    if (!_isDragging && old.selectedIndex != widget.selectedIndex) {
       // Animate from wherever the pill currently is to the new index.
       _indexAnim = Tween<double>(
         begin: _indexAnim.value,
@@ -358,7 +306,53 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
   @override
   void dispose() {
     _ctrl.dispose();
+    _swellCtrl.dispose();
     super.dispose();
+  }
+
+  double _dxToIndex(double dx, double itemWidth) {
+    if (itemWidth <= 0) return widget.selectedIndex.toDouble();
+    return ((dx / itemWidth) - 0.5).clamp(0.0, (_items.length - 1).toDouble());
+  }
+
+  void _startDrag(double dx, double itemWidth) {
+    _ctrl.stop();
+    setState(() {
+      _isDragging = true;
+      _dragIndex = _dxToIndex(dx, itemWidth);
+    });
+    _swellCtrl.forward();
+    final nearest = _dragIndex.round().clamp(0, _items.length - 1);
+    if (nearest != widget.selectedIndex) {
+      widget.onSelect(nearest);
+    }
+  }
+
+  void _updateDrag(double dx, double itemWidth) {
+    if (!_isDragging) return;
+    final nextIndex = _dxToIndex(dx, itemWidth);
+    setState(() {
+      _dragIndex = nextIndex;
+    });
+    final nearest = nextIndex.round().clamp(0, _items.length - 1);
+    if (nearest != widget.selectedIndex) {
+      widget.onSelect(nearest);
+    }
+  }
+
+  void _endDrag() {
+    if (!_isDragging) return;
+    final start = _dragIndex;
+    final target = widget.selectedIndex.toDouble();
+    setState(() {
+      _isDragging = false;
+    });
+    _swellCtrl.reverse();
+    _indexAnim = Tween<double>(
+      begin: start,
+      end: target,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic));
+    _ctrl.forward(from: 0);
   }
 
   @override
@@ -369,15 +363,16 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
       borderRadius: BorderRadius.circular(AppRadii.full),
       backgroundColor: palette.floatingNavBg,
       borderColor: palette.floatingNavBorder,
-      blurSigma: 14,
+      borderWidth: 1.0,
+      blurSigma: 9,
       boxShadow: [
         BoxShadow(
           color: palette.isDark
-              ? const Color.fromRGBO(0, 0, 0, 0.45)
-              : const Color.fromRGBO(15, 23, 42, 0.14),
-          blurRadius: 32,
-          spreadRadius: -4,
-          offset: const Offset(0, 12),
+              ? const Color.fromRGBO(0, 0, 0, 0.28)
+              : const Color.fromRGBO(15, 23, 42, 0.08),
+          blurRadius: 24,
+          spreadRadius: -6,
+          offset: const Offset(0, 10),
         ),
       ],
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -385,26 +380,43 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
         builder: (context, constraints) {
           final itemWidth = constraints.maxWidth / _items.length;
 
-          return AnimatedBuilder(
-            animation: _ctrl,
-            builder: (context, _) {
-              // 0 at start & arrival, peaks at 1.0 mid-flight so the mirror
-              // glass pill swells while gliding and settles on arrival.
-              final pulse =
-                  _ctrl.isAnimating ? math.sin(math.pi * _ctrl.value) : 0.0;
-              final scaleX = 1.0 + 0.16 * pulse;
-              final scaleY = 1.0 + 0.14 * pulse;
+          return GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: (details) =>
+                _startDrag(details.localPosition.dx, itemWidth),
+            onHorizontalDragUpdate: (details) =>
+                _updateDrag(details.localPosition.dx, itemWidth),
+            onHorizontalDragEnd: (_) => _endDrag(),
+            onHorizontalDragCancel: _endDrag,
+            onLongPressStart: (details) =>
+                _startDrag(details.localPosition.dx, itemWidth),
+            onLongPressMoveUpdate: (details) =>
+                _updateDrag(details.localPosition.dx, itemWidth),
+            onLongPressEnd: (_) => _endDrag(),
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_ctrl, _swellCtrl]),
+              builder: (context, _) {
+                // 0 at start & arrival, peaks at 1.0 mid-flight or while dragging
+                // so the mirror glass pill swells while gliding and settles on arrival.
+                final currentPos = _isDragging ? _dragIndex : _indexAnim.value;
+                final tapPulse =
+                    (!_isDragging && _ctrl.isAnimating)
+                        ? math.sin(math.pi * _ctrl.value)
+                        : 0.0;
+                final pulse = math.max(tapPulse, _swellCtrl.value);
+                final scaleX = 1.0 + 0.16 * pulse;
+                final scaleY = 1.0 + 0.14 * pulse;
 
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // ── Sliding mirror-glass pill indicator ──────────────────
-                  Positioned(
-                    left: _indexAnim.value * itemWidth + 2,
-                    top: 1,
-                    bottom: 1,
-                    width: itemWidth - 4,
-                    child: Transform.scale(
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    // ── Sliding mirror-glass pill indicator ──────────────────
+                    Positioned(
+                      left: currentPos * itemWidth + 2,
+                      top: 1,
+                      bottom: 1,
+                      width: itemWidth - 4,
+                      child: Transform.scale(
                       scaleX: scaleX,
                       scaleY: scaleY,
                       child: ClipRRect(
@@ -428,19 +440,19 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
                                           255,
                                           255,
                                           255,
-                                          0.26 + 0.10 * pulse,
+                                          0.16 + 0.08 * pulse,
                                         ),
                                         Color.fromRGBO(
                                           148,
                                           163,
                                           184,
-                                          0.08 + 0.05 * pulse,
+                                          0.05 + 0.04 * pulse,
                                         ),
                                         Color.fromRGBO(
                                           56,
                                           189,
                                           248,
-                                          0.16 + 0.08 * pulse,
+                                          0.10 + 0.06 * pulse,
                                         ),
                                       ]
                                     : [
@@ -448,19 +460,19 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
                                           255,
                                           255,
                                           255,
-                                          0.76 + 0.14 * pulse,
+                                          0.50 + 0.14 * pulse,
                                         ),
                                         Color.fromRGBO(
                                           255,
                                           255,
                                           255,
-                                          0.22 + 0.08 * pulse,
+                                          0.14 + 0.06 * pulse,
                                         ),
                                         Color.fromRGBO(
                                           186,
                                           230,
                                           253,
-                                          0.42 + 0.12 * pulse,
+                                          0.26 + 0.10 * pulse,
                                         ),
                                       ],
                               ),
@@ -470,15 +482,15 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
                                         255,
                                         255,
                                         255,
-                                        0.34 + 0.16 * pulse,
+                                        0.24 + 0.14 * pulse,
                                       )
                                     : Color.fromRGBO(
                                         255,
                                         255,
                                         255,
-                                        0.88 + 0.10 * pulse,
+                                        0.70 + 0.12 * pulse,
                                       ),
-                                width: 1.1,
+                                width: 1.0,
                               ),
                               boxShadow: [
                                 BoxShadow(
@@ -551,6 +563,7 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
                 ],
               );
             },
+          ),
           );
         },
       ),

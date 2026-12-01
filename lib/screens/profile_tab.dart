@@ -1,26 +1,30 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/stations.dart';
+import '../models/api_models.dart';
+import '../providers/app_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart';
-import 'sign_in_screen.dart';
+import 'passenger_screen.dart';
 
 /// Profile tab faithfully matching `profil.html` with full light & dark mode support.
-class ProfileTab extends StatefulWidget {
+class ProfileTab extends ConsumerStatefulWidget {
   const ProfileTab({super.key});
 
   @override
-  State<ProfileTab> createState() => _ProfileTabState();
+  ConsumerState<ProfileTab> createState() => _ProfileTabState();
 }
 
-class _ProfileTabState extends State<ProfileTab> {
+class _ProfileTabState extends ConsumerState<ProfileTab> {
   bool _alertsEnabled = true;
   String _selectedLanguage = 'TM';
 
   void _signOut() {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
-      (_) => false,
-    );
+    // Update session state → MaterialApp.home reactively switches to SignInScreen.
+    ref.read(sessionNotifierProvider.notifier).signOut();
   }
 
   @override
@@ -29,18 +33,53 @@ class _ProfileTabState extends State<ProfileTab> {
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final topBarHeight = topInset + 56.0;
 
+    final session = ref.watch(sessionNotifierProvider);
+    final passengersAsync = ref.watch(passengersNotifierProvider);
+    final ticketsAsync = ref.watch(ticketsNotifierProvider);
+    final monitor = ref.watch(monitorNotifierProvider);
+
+    final passengers =
+        passengersAsync.valueOrNull ?? const <PassengerProfile>[];
+    final ticketsTotal = ticketsAsync.valueOrNull?.total ?? 0;
+
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(16, topBarHeight + 8, 16, 112 + bottomInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _ProfileHeroCard(),
+          _ProfileHeroCard(
+            phoneDisplay: session.phoneDigits != null &&
+                    session.phoneDigits!.isNotEmpty
+                ? formatTurkmenPhoneDisplay(session.phoneDigits!)
+                : '+993 —',
+            primaryName: passengers.isNotEmpty
+                ? passengers.first.fullName
+                : 'Demirýol hasaby',
+            tripsCount: ticketsTotal,
+            alertsCount: monitor.running ? 1 : 0,
+            passengersCount: passengers.length,
+          ),
           const SizedBox(height: 16),
-          const _SavedPassengersCardSection(),
+          _SavedPassengersCardSection(
+            passengersAsync: passengersAsync,
+            onAddTap: () {
+              unawaited(
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PassengerScreen(),
+                  ),
+                ),
+              );
+            },
+          ),
           const SizedBox(height: 16),
           _PreferencesSection(
             alertsEnabled: _alertsEnabled,
             selectedLanguage: _selectedLanguage,
+            phonePrefix: session.phoneDigits != null &&
+                    session.phoneDigits!.length >= 2
+                ? '+993 ${session.phoneDigits!.substring(0, 2)}'
+                : '+993',
             onToggleAlerts: () =>
                 setState(() => _alertsEnabled = !_alertsEnabled),
             onSelectLanguage: (lang) =>
@@ -55,7 +94,30 @@ class _ProfileTabState extends State<ProfileTab> {
 }
 
 class _ProfileHeroCard extends StatelessWidget {
-  const _ProfileHeroCard();
+  const _ProfileHeroCard({
+    required this.phoneDisplay,
+    required this.primaryName,
+    required this.tripsCount,
+    required this.alertsCount,
+    required this.passengersCount,
+  });
+
+  final String phoneDisplay;
+  final String primaryName;
+  final int tripsCount;
+  final int alertsCount;
+  final int passengersCount;
+
+  String get _initials {
+    final parts = primaryName.trim().split(RegExp(r'\s+'));
+    if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    if (primaryName.isNotEmpty) {
+      return primaryName.substring(0, primaryName.length >= 2 ? 2 : 1).toUpperCase();
+    }
+    return 'DY';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,14 +144,14 @@ class _ProfileHeroCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const _AvatarEmblem(),
+              _AvatarEmblem(initials: _initials),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Merdan Ataýew',
+                      primaryName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.headlineLgMobile(
@@ -98,7 +160,7 @@ class _ProfileHeroCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '+993 65 41 28 90',
+                      phoneDisplay,
                       style: AppTextStyles.monoMd(
                         color: palette.onSurfaceVariant,
                       ),
@@ -108,11 +170,19 @@ class _ProfileHeroCard extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               GestureDetector(
-                onTap: () {},
+                onTap: () {
+                  unawaited(
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PassengerScreen(),
+                      ),
+                    ),
+                  );
+                },
                 behavior: HitTestBehavior.opaque,
                 child: Semantics(
                   button: true,
-                  label: 'Edit profile',
+                  label: 'Profili üýtget',
                   child: GlassContainer(
                     borderRadius: BorderRadius.circular(AppRadii.full),
                     backgroundColor: palette.glassPillBg,
@@ -149,24 +219,24 @@ class _ProfileHeroCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _QuickStatBox(
-                    value: '12',
-                    label: 'Trips',
+                    value: '$tripsCount',
+                    label: 'Saparlar',
                     valueColor: palette.onSurface,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: _QuickStatBox(
-                    value: '2',
-                    label: 'Alerts',
+                    value: '$alertsCount',
+                    label: 'Alarmlar',
                     valueColor: palette.secondary,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: _QuickStatBox(
-                    value: '3',
-                    label: 'Passengers',
+                    value: '$passengersCount',
+                    label: 'Ýolagçylar',
                     valueColor: palette.onSurface,
                   ),
                 ),
@@ -180,7 +250,9 @@ class _ProfileHeroCard extends StatelessWidget {
 }
 
 class _AvatarEmblem extends StatelessWidget {
-  const _AvatarEmblem();
+  const _AvatarEmblem({required this.initials});
+
+  final String initials;
 
   @override
   Widget build(BuildContext context) {
@@ -227,7 +299,7 @@ class _AvatarEmblem extends StatelessWidget {
             ),
             alignment: Alignment.center,
             child: Text(
-              'MA',
+              initials,
               style: AppTextStyles.headlineMd(color: palette.primary),
             ),
           ),
@@ -302,7 +374,13 @@ class _QuickStatBox extends StatelessWidget {
 }
 
 class _SavedPassengersCardSection extends StatelessWidget {
-  const _SavedPassengersCardSection();
+  const _SavedPassengersCardSection({
+    required this.passengersAsync,
+    required this.onAddTap,
+  });
+
+  final AsyncValue<List<PassengerProfile>> passengersAsync;
+  final VoidCallback onAddTap;
 
   @override
   Widget build(BuildContext context) {
@@ -315,11 +393,11 @@ class _SavedPassengersCardSection extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Saved Passengers',
+              'Ýatda saklanan ýolagçylar',
               style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
             ),
             GestureDetector(
-              onTap: () {},
+              onTap: onAddTap,
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -337,7 +415,7 @@ class _SavedPassengersCardSection extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      'Add',
+                      'Goş',
                       style: AppTextStyles.labelSm(
                         color: palette.onSecondaryContainer,
                       ),
@@ -365,37 +443,67 @@ class _SavedPassengersCardSection extends StatelessWidget {
             ),
           ],
           padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              _SavedPassengerRow(
-                name: 'Merdan Ataýew',
-                meta: 'I-AŞ 492810 · Primary',
-                trailing: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: palette.secondaryContainer,
-                    borderRadius: BorderRadius.circular(AppRadii.full),
-                  ),
+          child: passengersAsync.when(
+            loading: () => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: CircularProgressIndicator(color: palette.primary),
+              ),
+            ),
+            error: (err, _) => Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                err.toString(),
+                style: AppTextStyles.bodySm(color: palette.error),
+              ),
+            ),
+            data: (passengers) {
+              if (passengers.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.all(8),
                   child: Text(
-                    'Default',
-                    style: AppTextStyles.labelSm(
-                      color: palette.onSecondaryContainer,
-                    ),
+                    'Heniz ýatda saklanan ýolagçy ýok.',
+                    style: AppTextStyles.bodySm(color: palette.onSurfaceVariant),
                   ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              _SavedPassengerRow(
-                name: 'Aýna Ataýewa',
-                meta: 'I-AŞ 518392 · Adult',
-                trailing: Icon(
-                  Icons.chevron_right,
-                  size: 16,
-                  color: palette.onSurfaceVariant,
-                ),
-              ),
-            ],
+                );
+              }
+              return Column(
+                children: [
+                  for (var i = 0; i < passengers.length; i++) ...[
+                    _SavedPassengerRow(
+                      name: passengers[i].fullName,
+                      meta:
+                          '${passengers[i].identityPrefix} ${passengers[i].identityNumber} · ${passengers[i].docTypeDisplay}'
+                              .trim(),
+                      trailing: i == 0
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.secondaryContainer,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadii.full),
+                              ),
+                              child: Text(
+                                'Esasy',
+                                style: AppTextStyles.labelSm(
+                                  color: palette.onSecondaryContainer,
+                                ),
+                              ),
+                            )
+                          : Icon(
+                              Icons.chevron_right,
+                              size: 16,
+                              color: palette.onSurfaceVariant,
+                            ),
+                    ),
+                    if (i < passengers.length - 1) const SizedBox(height: 10),
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -475,12 +583,14 @@ class _PreferencesSection extends StatelessWidget {
   const _PreferencesSection({
     required this.alertsEnabled,
     required this.selectedLanguage,
+    required this.phonePrefix,
     required this.onToggleAlerts,
     required this.onSelectLanguage,
   });
 
   final bool alertsEnabled;
   final String selectedLanguage;
+  final String phonePrefix;
   final VoidCallback onToggleAlerts;
   final ValueChanged<String> onSelectLanguage;
 
@@ -494,7 +604,7 @@ class _PreferencesSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Preferences',
+          'Sazlamalar',
           style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
         ),
         const SizedBox(height: 10),
@@ -541,13 +651,13 @@ class _PreferencesSection extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Ticket Availability Alerts',
+                            'Bilet duýduryşlary',
                             style: AppTextStyles.bodyMd(
                               color: palette.onSurface,
                             ),
                           ),
                           Text(
-                            'SMS & push to +993 65',
+                            '$phonePrefix belga SMS we bildiriş',
                             style: AppTextStyles.bodySm(
                               color: palette.onSurfaceVariant,
                             ),
@@ -593,7 +703,7 @@ class _PreferencesSection extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Payment Card',
+                              'Töleg karty',
                               style: AppTextStyles.bodyMd(
                                 color: palette.onSurface,
                               ),
@@ -639,7 +749,7 @@ class _PreferencesSection extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Language',
+                        'Dil',
                         style: AppTextStyles.bodyMd(color: palette.onSurface),
                       ),
                     ),
@@ -715,7 +825,7 @@ class _EmeraldSwitch extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       child: Semantics(
         toggled: value,
-        label: 'Toggle ticket availability alerts',
+        label: 'Bilet duýduryşlaryny aç/ýap',
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           curve: Curves.easeOut,
@@ -794,7 +904,7 @@ class _AccountActionsCard extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Help & Station Support',
+                      'Kömek we stansiýa goldawy',
                       style: AppTextStyles.bodyMd(color: palette.onSurface),
                     ),
                   ),
@@ -825,7 +935,7 @@ class _AccountActionsCard extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Sign Out',
+                      'Ulgamdan çyk',
                       style: AppTextStyles.labelLg(color: palette.error),
                     ),
                   ),

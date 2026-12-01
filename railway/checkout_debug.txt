@@ -1,0 +1,58 @@
+=== URL: https://railway.gov.tm/booking/checkout?trip=9022386&wagon=3&adult=1&child=0&source=17&destination=49&date=2026-11-26
+
+=== 1) CHECKOUT HTML len=184570 ===
+LOGIN REDIRECT!
+__next_f pushes: 17
+decoded pushes len=98545
+  kw 'seat': 64 hits
+    sample: 'i üýtgetmek\\",\\"passengersSummary\\":\\"{count} ýolagçy\\",\\"noTrips\\":\\"Bu senede gatnaw tapylmady\\",\\"noTripsHint\\":\\"Başga senäni saýlap görüň.\\",\\"noSeats\\":\\"Ýer ýok\\",\\"error\\":\\"Gatnawlary ýükläp bolmady\\",\\"errorHint\\":\\"Birnäçe minutdan täzeden synanyşyň.\\",\\"retry\\":\\"Täzeden synanyşmak\\",\\"errEmail\\":\\"E-poçtany dogry giriziň\\",\\"seatFloorHint\\":\\"Burçdaky san — ýerdäki gat\\",\\"seatsTitle\\":\\"Ýer saýlamak we resmileşdirmek\\",\\"backToTrips'
+  kw 'wagon': 99 hits
+    sample: 'ter gap-1"><a class="rounded-md px-3 py-2 text-sm transition-colors bg-muted font-medium text-foreground" href="/tk/booking/checkout?trip=9022386&amp;wagon=3&amp;adult=1&amp;child=0&amp;source=17&amp;destination=49&amp;date=2026-11-26">TM</a><a hrefLang="ru" class="rounded-md px-3 py-2 text-sm transition-colors text-muted-foreground hover:text-foreground" href="/ru/booking/checkout?trip=9022386&amp;wagon=3&amp;adult=1&amp;child=0&amp;source=17&am'
+  kw 'train_wagon': 2 hits
+    sample: '6-11-27T02:17:00+05:00\\",\\"travel_time\\":747,\\"train_run_number\\":\\"95\\",\\"service_type_id\\":1,\\"service_type_title\\":\\"Tiz otly\\",\\"distance\\":587,\\"train_wagons\\":[{\\"id\\":452809,\\"number\\":1,\\"wagon_type_title\\":\\"Plaskart\\",\\"wagon_type_id\\":3,\\"layout_map\\":\\"https://api.railway.gov.tm/static/wagons/PL60.svg\\",\\"seats\\":[{\\"id\\":50,\\"label\\":\\"1\\",\\"level\\":\\"1\\",\\"available\\":false},{\\"id\\":51,\\"label\\":\\"2\\",\\"level\\":\\"2\\",\\"available\\":f'
+  kw 'identityType': 4 hits
+    sample: 'ariff\\":\\"Çaga\\",\\"surname\\":\\"Familiýasy\\",\\"name\\":\\"Ady\\",\\"gender\\":\\"Jynsy\\",\\"male\\":\\"Erkek\\",\\"female\\":\\"Zenan\\",\\"dob\\":\\"Doglan senesi\\",\\"identityType\\":\\"Resminamanyň görnüşi\\",\\"passport\\":\\"Pasport\\",\\"birthCertificate\\":\\"Dogluş hakynda şahadatnama\\",\\"militaryCard\\":\\"Harby bilet\\",\\"idPrefix\\":\\"Seriýasy\\",\\"idNumber\\":\\"Resminama belgisi\\",\\"contactTitle\\":\\"Habarlaşmak üçin maglumatlar\\",\\"phone\\":\\"El telefon belgisi\\",\\"emai'
+  kw 'birth_certificate': 3 hits
+    sample: 'savedPassengers\\":[{\\"id\\":490439,\\"name\\":\\"Abdyrahman\\",\\"surname\\":\\"Döwletgulyýew\\",\\"dob\\":\\"2008-09-17\\",\\"gender\\":\\"male\\",\\"identityType\\":\\"birth_certificate\\",\\"identityPrefix\\":\\"\\",\\"identityNumber\\":\\"S N 0440954\\"}],\\"backHref\\":\\"/booking?source=17\\u0026destination=49\\u0026date=2026-11-26\\u0026adult=1\\u0026child=0\\",\\"searchHref\\":\\"/?source=17\\u0026destination=49\\u0026date=2026-11-26\\u0026adult=1\\u0026child=0\\",\\"changeOutboundHr'
+  kw 'passport': 3 hits
+    sample: '",\\"name\\":\\"Ady\\",\\"gender\\":\\"Jynsy\\",\\"male\\":\\"Erkek\\",\\"female\\":\\"Zenan\\",\\"dob\\":\\"Doglan senesi\\",\\"identityType\\":\\"Resminamanyň görnüşi\\",\\"passport\\":\\"Pasport\\",\\"birthCertificate\\":\\"Dogluş hakynda şahadatnama\\",\\"militaryCard\\":\\"Harby bilet\\",\\"idPrefix\\":\\"Seriýasy\\",\\"idNumber\\":\\"Resminama belgisi\\",\\"contactTitle\\":\\"Habarlaşmak üçin maglumatlar\\",\\"phone\\":\\"El telefon belgisi\\",\\"email\\":\\"E-mail\\",\\"payTitle\\":\\"Töleg kartyn'
+  kw 'outboundJourneys': 0 hits
+  kw 'places': 0 hits
+  kw 'occupied': 0 hits
+  kw 'available': 1442 hits
+    sample: '":\\"5–10 ýaş\\",\\"openCalendar\\":\\"Senenamany açmak\\",\\"decrement\\":\\"Azaltmak\\",\\"increment\\":\\"Köpeltmek\\",\\"freeSeats\\":\\"{count} boş ýer\\",\\"legendAvailable\\":\\"Boş\\",\\"legendSelected\\":\\"Saýlanan\\",\\"legendTaken\\":\\"Satylan\\",\\"pairingHint\\":\\"Ýerler ýolagçylara saýlanan tertibi boýunça berilýär\\",\\"removeSeat\\":\\"{seat} ýeri aýyrmak\\",\\"seatPlaceholder\\":\\"Ýer saýlaň\\",\\"noSeatYet\\":\\"Ýer saýlanmady\\",\\"passengerComplete\\":\\"Maglumatlar doly'
+
+=== 2) CHECKOUT RSC len=45516 ===
+  RSC LINE: 0:{"f":[["children",["locale","tk","d",null],"children","booking","children","checkout","children","__PAGE__?{\"trip\":\"9022386\",\"wagon\":\"3\",\"adult\":\"1\",\"child\":\"0\",\"source\":\"17\",\"destination\":\"49\",\"date\":\"2026-11-26\"}",["__PAGE__?{\"trip\":\"9022386\",\"wagon\":\"3\",\"adult\":\"1\",\"child\":\"0\",\"source\":\"17\",\"destination\":\"49\",\"date\":\"2026-11-26\"}",{}],[["$","$1","c",{"children":["$L2",[["$","script","script-0",{"src":"/_next/static/chunks/2gz5f240msi5p.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/_next/static/chunks/3sr3h
+  RSC LINE: 2:["$","main",null,{"className":"mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6 lg:max-w-6xl","children":["$","$Lb",null,{"legs":[{"key":"outbound","trip":{"trip_id":9022386,"journeys":[{"id":9022389,"source":"Aşgabat","destination":"Türkmenabat","departure_time":"2026-11-26T13:50:00+05:00","arrival_time":"2026-11-27T02:17:00+05:00","travel_time":747,"train_run_number":"95","service_type_id":1,"service_type_title":"Tiz otly","distance":587,"train_wagons":[{"id":452809,"number":1,"wagon_type_title":"Plaskart","wagon_type_id":3,"layout_map":"https://api.railway.gov.tm/static/wagons/PL60.svg"
+
+=== 3) CHUNKS (22) ===
+  /_next/static/chunks/01ribx6n8v2vr.js
+  /_next/static/chunks/0cz1d0mv5g_q7.js
+  /_next/static/chunks/0emf-c3wnne6u.js
+  /_next/static/chunks/0eoc4kvejg_qy.js
+  /_next/static/chunks/0gvlhmnpsim9k.js
+  /_next/static/chunks/0h4_z_ijf6u8v.js
+  /_next/static/chunks/0s076watq4sgq.js
+  /_next/static/chunks/0uzkjruikc-4n.js
+  /_next/static/chunks/16zzp6l2xbdxa.js
+  /_next/static/chunks/1cchgzi8wy2z_.js
+  /_next/static/chunks/1plheq9bdqusu.js
+  /_next/static/chunks/1vt4480pu_92b.js
+  /_next/static/chunks/26jmlua8_kyyy.js
+  /_next/static/chunks/2f_7gx4mxr4ap.js
+  /_next/static/chunks/2gz5f240msi5p.js
+    -> RELEVANT CHUNK (18032 bytes)!
+       [a-f0-9]{40,42}: ['4040461268d86a5f84d28f0f53fbb1ee821f84e0b7', '006a3bd34a284e6315c3805ff1b7c73740f9986c89']
+       identityType[^}]{0,300}: ['identityType', 'identityType:t.has(e.identityType)?e.identityType:"passport",identityPrefix:e.identityPrefix??"",identityNumber:e.identityNumber??""']
+  /_next/static/chunks/2urzgrx2b6he-.js
+    -> RELEVANT CHUNK (68499 bytes)!
+       [a-f0-9]{40,42}: ['40005915b00b1ff03b947184d934a64645d2c68c1e']
+       identityType[^}]{0,300}: ['identityType&&!e.identityPrefix&&t++,("passport"===e.identityType?!/^\\d{6', 'identityType:a<t?"passport":"birth_certificate",identityPrefix:"",identityNumber:""', 'identityType', 'identityType:e.identityType,identityPrefix:"passport"===e.identityType?e.identityPrefix:"",identityNumber:e.identityNumber', 'identityType:e.identityType,identityPrefix:e.identityPrefix,identityNumber:e.identityNumber', 'identityType:a.identityType,identityPrefix:a.identityPrefix,identityNumber:a.identityNumber', 'identityType")', 'identityType,onChange:e=>eO(t,{identityType:e.target.value,identityPrefix:""', 'identityType&&(0,i.jsxs)(I.Field,{children:[(0,i.jsx)(I.FieldLabel,{htmlFor:`p${t', 'identityType&&"col-span-2"),children:[(0,i.jsx)(I.FieldLabel,{htmlFor:`p${t']
+       train_wagon_id[^}]{0,300}: ['train_wagon_id===t)?{...i,[e]:n.filter(e=>e.id!==a.id||e.train_wagon_id!==t)', 'train_wagon_id:t,label:a.label,wagonNumber:r', 'train_wagon_id', 'train_wagon_id', 'train_wagon_id', 'train_wagon_id:t', 'train_wagon_id:t', 'train_wagon_id===l.id);return(0,i.jsx)("button",{type:"button",title:`${L("seat")', 'train_wagon_id===t.id).length,n=t.id===l.id;return(0,i.jsxs)("button",{type:"button","aria-pressed":n,onClick:()=>{Y(a=>({...a,[e.id]:t.id', 'train_wagon_id===l.id).map(e=>e.id),onToggleLabel:t=>{let a=l.seats.find(e=>e.label===t);a&&ew(e.id,l.id,a,l.number)']
+  /_next/static/chunks/2w49xmv89q5il.js
+  /_next/static/chunks/2yurs-25cp9ja.js
+  /_next/static/chunks/3g3vw6n25s5jg.js
+  /_next/static/chunks/3sr3hwctynafb.js
+  /_next/static/chunks/44jsp6nmkjteq.js
+  /_next/static/chunks/turbopack-2_nu-b4eajg8i.js

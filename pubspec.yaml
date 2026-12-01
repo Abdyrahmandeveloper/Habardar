@@ -35,6 +35,17 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   google_fonts: ^8.2.1
+  flutter_riverpod: ^2.6.1
+  dio: ^5.11.1
+  http: ^1.6.0
+  url_launcher: ^6.3.3
+  clock: ^1.1.2
+  meta: ^1.17.0
+  dio_cookie_manager: ^3.5.0
+  cookie_jar: ^4.0.9
+  path_provider: ^2.1.6
+  flutter_secure_storage: ^11.2.0
+  lottie: ^3.7.0
 
 dev_dependencies:
   flutter_test:
@@ -57,6 +68,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - animasyon/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -1,58 +1,56 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/failure.dart';
+import '../core/result.dart';
+import '../core/stations.dart';
+import '../models/api_models.dart';
+import '../providers/app_providers.dart';
+import '../providers/service_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_lottie.dart';
+import '../widgets/feedback_helpers.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/turkmen_calendar_sheet.dart';
 import 'profile_tab.dart';
+import 'tickets_tab.dart';
 import 'trains_tab.dart';
 
-/// Main authenticated shell hosting the Home and Trains tabs with the shared
-/// liquid glass background, top bar, and floating pill navigation bar.
-class HomeScreen extends StatefulWidget {
+/// Main authenticated shell hosting Home, Trains, Tickets, and Profile tabs
+/// with the shared liquid glass background, top bar, and floating pill navigation bar.
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  int _selectedNavIndex = 0;
-
-  void _onSelectTab(int index) {
-    if (index == 0 || index == 1 || index == 3) {
-      setState(() => _selectedNavIndex = index);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final selectedNavIndex = ref.watch(homeTabIndexProvider);
 
     return Scaffold(
       backgroundColor: palette.surface,
       body: Stack(
         children: [
           const Positioned.fill(child: LiquidCanvasBackground()),
-          // Content fills the whole screen, scrolls under the glass bars.
           Positioned.fill(
             child: IndexedStack(
-              index: _selectedNavIndex,
+              index: selectedNavIndex,
               children: const [
                 _HomeTab(),
                 TrainsTab(),
-                SizedBox.shrink(),
+                TicketsTab(),
                 ProfileTab(),
               ],
             ),
           ),
-          // Frosted-glass top bar floats over content
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            child: AppTopBar(isProfileTab: _selectedNavIndex == 3),
+            child: AppTopBar(isProfileTab: selectedNavIndex == 3),
           ),
-          // Frosted-glass pill bottom nav bar
           Positioned(
             left: 12,
             right: 12,
@@ -61,8 +59,9 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: FloatingBottomNavBar(
-                  selectedIndex: _selectedNavIndex,
-                  onSelect: _onSelectTab,
+                  selectedIndex: selectedNavIndex,
+                  onSelect: (index) =>
+                      ref.read(homeTabIndexProvider.notifier).selectTab(index),
                 ),
               ),
             ),
@@ -73,27 +72,47 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _HomeTab extends StatefulWidget {
+class _HomeTab extends ConsumerStatefulWidget {
   const _HomeTab();
 
   @override
-  State<_HomeTab> createState() => _HomeTabState();
+  ConsumerState<_HomeTab> createState() => _HomeTabState();
 }
 
-class _HomeTabState extends State<_HomeTab> {
+class _HomeTabState extends ConsumerState<_HomeTab> {
   late final TextEditingController _originController;
   late final TextEditingController _destController;
   late final TextEditingController _dateController;
   late final TextEditingController _classController;
 
+  String _sourceId = '17';
+  String _destId = '49';
+  late String _apiDate;
+  String _wagonClass = '';
+
   @override
   void initState() {
     super.initState();
-    _originController = TextEditingController(text: 'Aşgabat');
-    _destController = TextEditingController(text: 'Türkmenbaşy');
-    _dateController = TextEditingController(text: '29 Noýabr');
+    final monitor = ref.read(monitorNotifierProvider);
+    final clock = ref.read(clockProvider);
+    _sourceId = monitor.source.isNotEmpty ? monitor.source : '17';
+    _destId = monitor.destination.isNotEmpty ? monitor.destination : '49';
+    _apiDate = monitor.date.isNotEmpty
+        ? monitor.date
+        : formatApiDate(clock.now().add(const Duration(days: 1)));
+    _wagonClass = monitor.classFilter;
+
+    _originController = TextEditingController(
+      text: stationNameForId(_sourceId),
+    );
+    _destController = TextEditingController(
+      text: stationNameForId(_destId),
+    );
+    _dateController = TextEditingController(
+      text: formatDisplayDateShort(_apiDate),
+    );
     _classController = TextEditingController(
-      text: 'Kupe / Platskart / Islendik',
+      text: _wagonClass.isEmpty ? 'Islendik (Hemmesi)' : _wagonClass,
     );
   }
 
@@ -107,17 +126,143 @@ class _HomeTabState extends State<_HomeTab> {
   }
 
   void _swapStations() {
-    final temp = _originController.text;
+    final tmpText = _originController.text;
     _originController.text = _destController.text;
-    _destController.text = temp;
+    _destController.text = tmpText;
+    setState(() {
+      final tmpId = _sourceId;
+      _sourceId = _destId;
+      _destId = tmpId;
+    });
+  }
+
+  Future<void> _pickStation({required bool isOrigin}) async {
+    final picked = await showStationPickerSheet(
+      context,
+      title: isOrigin ? 'Ugraýan stansiýasy' : 'Barýan stansiýasy',
+      selectedId: isOrigin ? _sourceId : _destId,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isOrigin) {
+        _sourceId = picked.id;
+        _originController.text = picked.name;
+      } else {
+        _destId = picked.id;
+        _destController.text = picked.name;
+      }
+    });
+  }
+
+  Future<void> _pickDate() async {
+    final now = ref.read(clockProvider).now();
+    final initial = tryParseApiDate(_apiDate) ?? now.add(const Duration(days: 1));
+    final picked = await showTurkmenCalendarSheet(
+      context,
+      initialDate: initial.isBefore(now) ? now : initial,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 90)),
+      today: now,
+      title: 'Gidiş senesi',
+    );
+    if (picked == null || !mounted) return;
+    final formatted = formatApiDate(picked);
+    setState(() {
+      _apiDate = formatted;
+      _dateController.text = formatDisplayDateShort(formatted);
+    });
+  }
+
+  Future<void> _pickWagonClass() async {
+    final picked = await showWagonClassPickerSheet(
+      context,
+      selectedValue: _wagonClass,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _wagonClass = picked.value;
+      _classController.text = picked.label;
+    });
+  }
+
+  void _startAlert() {
+    unawaited(_performStartAlert());
+  }
+
+  Future<void> _performStartAlert() async {
+    FocusScope.of(context).unfocus();
+
+    final resolvedSrc =
+        resolveStationId(_originController.text) ?? _sourceId;
+    final resolvedDst =
+        resolveStationId(_destController.text) ?? _destId;
+
+    if (resolvedSrc == resolvedDst) {
+      showAppAlert(
+        context,
+        'Ugraýan we barýan stansiýalar tapawutly bolmaly.',
+        isError: true,
+      );
+      return;
+    }
+
+    _sourceId = resolvedSrc;
+    _destId = resolvedDst;
+    _originController.text = stationNameForId(resolvedSrc);
+    _destController.text = stationNameForId(resolvedDst);
+
+    final request = MonitorStartRequest(
+      source: resolvedSrc,
+      destination: resolvedDst,
+      date: _apiDate,
+      adult: 1,
+      child: 0,
+      interval: 30,
+      wagonClass: _wagonClass,
+      fetchSeats: true,
+    );
+
+    final result =
+        await ref.read(monitorNotifierProvider.notifier).startMonitor(request);
+    if (!mounted) return;
+
+    switch (result) {
+      case Ok(:final value):
+        final isCompleted = value.status == 'completed' ||
+            ref.read(monitorNotifierProvider).totalAvailableSeats > 0;
+        showAppAlert(
+          context,
+          isCompleted
+              ? 'Bilet bar! ${stationNameForId(resolvedSrc)} → ${stationNameForId(resolvedDst)} üçin gözegçilik tamamlandy.'
+              : 'Bilet gözegçiligi başlady: ${stationNameForId(resolvedSrc)} → ${stationNameForId(resolvedDst)}',
+        );
+      case Err(:final failure):
+        showAppAlert(
+          context,
+          describeApiFailure(failure),
+          isError: true,
+        );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final topInset = MediaQuery.viewPaddingOf(context).top;
-    // Top bar height: status bar + 56 dp approx (12+text+12 padding in bar)
     final topBarHeight = topInset + 56.0;
+    ref.listen<MonitorState>(monitorNotifierProvider, (previous, next) {
+      final triggeredByPoll = !(previous?.audioAlert ?? false) &&
+          next.audioAlert &&
+          !next.running &&
+          (previous?.running ?? false);
+      if (triggeredByPoll && context.mounted) {
+        showAppAlert(
+          context,
+          'Bilet tapyldy! ${next.totalAvailableSeats} orun açyldy — gözegçilik tamamlandy.',
+        );
+      }
+    });
+    final monitor = ref.watch(monitorNotifierProvider);
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(16, topBarHeight + 8, 16, 96 + bottomInset),
@@ -131,10 +276,26 @@ class _HomeTabState extends State<_HomeTab> {
             destController: _destController,
             dateController: _dateController,
             classController: _classController,
+            isMutating: monitor.isMutating,
             onSwap: _swapStations,
+            onPickOrigin: () => unawaited(_pickStation(isOrigin: true)),
+            onPickDest: () => unawaited(_pickStation(isOrigin: false)),
+            onPickDate: () => unawaited(_pickDate()),
+            onPickClass: () => unawaited(_pickWagonClass()),
+            onStartAlert: _startAlert,
           ),
           const SizedBox(height: 20),
-          const _ActiveTrackersSection(),
+          _ActiveTrackersSection(
+            monitor: monitor,
+            onStopMonitor: () {
+              unawaited(
+                ref.read(monitorNotifierProvider.notifier).stopMonitor(),
+              );
+            },
+            onViewTrains: () {
+              ref.read(homeTabIndexProvider.notifier).selectTab(1);
+            },
+          ),
         ],
       ),
     );
@@ -257,14 +418,26 @@ class _TicketAlertCard extends StatelessWidget {
     required this.destController,
     required this.dateController,
     required this.classController,
+    required this.isMutating,
     required this.onSwap,
+    required this.onPickOrigin,
+    required this.onPickDest,
+    required this.onPickDate,
+    required this.onPickClass,
+    required this.onStartAlert,
   });
 
   final TextEditingController originController;
   final TextEditingController destController;
   final TextEditingController dateController;
   final TextEditingController classController;
+  final bool isMutating;
   final VoidCallback onSwap;
+  final VoidCallback onPickOrigin;
+  final VoidCallback onPickDest;
+  final VoidCallback onPickDate;
+  final VoidCallback onPickClass;
+  final VoidCallback onStartAlert;
 
   @override
   Widget build(BuildContext context) {
@@ -306,16 +479,21 @@ class _TicketAlertCard extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      Text(
-                        'From:',
-                        style: AppTextStyles.bodySm(
-                          color: palette.onSurfaceVariant,
+                      GestureDetector(
+                        onTap: onPickOrigin,
+                        child: Text(
+                          'Nireden:',
+                          style: AppTextStyles.bodySm(
+                            color: palette.onSurfaceVariant,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: TextField(
                           controller: originController,
+                          readOnly: true,
+                          onTap: onPickOrigin,
                           style: AppTextStyles.bodyMd(color: palette.onSurface),
                           cursorColor: palette.primary,
                           decoration: const InputDecoration(
@@ -352,16 +530,21 @@ class _TicketAlertCard extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Text(
-                        'To:',
-                        style: AppTextStyles.bodySm(
-                          color: palette.onSurfaceVariant,
+                      GestureDetector(
+                        onTap: onPickDest,
+                        child: Text(
+                          'Nirä:',
+                          style: AppTextStyles.bodySm(
+                            color: palette.onSurfaceVariant,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: TextField(
                           controller: destController,
+                          readOnly: true,
+                          onTap: onPickDest,
                           textAlign: TextAlign.right,
                           style: AppTextStyles.bodyMd(color: palette.onSurface),
                           cursorColor: palette.primary,
@@ -383,20 +566,30 @@ class _TicketAlertCard extends StatelessWidget {
             children: [
               Expanded(
                 flex: 5,
-                child: _ReadOnlySelectField(
-                  controller: dateController,
-                  style: AppTextStyles.bodyMd(
-                    color: palette.onSurface,
-                    tabular: true,
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: dateController,
+                  builder: (context, value, _) => GlassPickerField(
+                    icon: Icons.calendar_month_rounded,
+                    text: value.text,
+                    onTap: onPickDate,
+                    textStyle: AppTextStyles.bodyMd(
+                      color: palette.onSurface,
+                      tabular: true,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 flex: 7,
-                child: _ReadOnlySelectField(
-                  controller: classController,
-                  style: AppTextStyles.bodySm(color: palette.onSurface),
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: classController,
+                  builder: (context, value, _) => GlassPickerField(
+                    icon: wagonClassIcon(value.text),
+                    text: value.text,
+                    onTap: onPickClass,
+                    textStyle: AppTextStyles.bodySm(color: palette.onSurface),
+                  ),
                 ),
               ),
             ],
@@ -404,7 +597,9 @@ class _TicketAlertCard extends StatelessWidget {
           const SizedBox(height: 12),
           DecoratedBox(
             decoration: BoxDecoration(
-              color: palette.primary,
+              color: isMutating
+                  ? palette.primary.withValues(alpha: 0.72)
+                  : palette.primary,
               borderRadius: BorderRadius.circular(AppRadii.full),
               boxShadow: const [
                 BoxShadow(
@@ -418,18 +613,31 @@ class _TicketAlertCard extends StatelessWidget {
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadii.full),
               child: InkWell(
-                onTap: () {},
+                onTap: isMutating ? null : onStartAlert,
                 borderRadius: BorderRadius.circular(AppRadii.full),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
                     vertical: 12,
                   ),
-                  child: Text(
-                    'Bilet çykanda habar ber',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.labelLg(color: palette.onPrimary),
-                  ),
+                  child: isMutating
+                      ? Center(
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: palette.onPrimary,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          'Bilet çykanda habar ber',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.labelLg(
+                            color: palette.onPrimary,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -440,85 +648,155 @@ class _TicketAlertCard extends StatelessWidget {
   }
 }
 
-class _ReadOnlySelectField extends StatelessWidget {
-  const _ReadOnlySelectField({
-    required this.controller,
-    required this.style,
+class _ActiveTrackersSection extends StatelessWidget {
+  const _ActiveTrackersSection({
+    required this.monitor,
+    required this.onStopMonitor,
+    required this.onViewTrains,
   });
 
-  final TextEditingController controller;
-  final TextStyle style;
+  final MonitorState monitor;
+  final VoidCallback onStopMonitor;
+  final VoidCallback onViewTrains;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final hasActivity = monitor.running ||
+        monitor.lastStatus.isNotEmpty ||
+        monitor.trains.isNotEmpty ||
+        monitor.logs.isNotEmpty;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: palette.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(AppRadii.md),
-        border: Border.all(color: palette.outlineVariant),
-      ),
-      child: TextField(
-        controller: controller,
-        readOnly: true,
-        style: style,
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
-        ),
-      ),
-    );
-  }
-}
-
-class _ActiveTrackersSection extends StatelessWidget {
-  const _ActiveTrackersSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
+    final routeTitle =
+        '${stationNameForId(monitor.source)} → ${stationNameForId(monitor.destination)} · ${formatDisplayDateShort(monitor.date)}';
+    final classLabel =
+        monitor.classFilter.isEmpty ? 'Islendik' : monitor.classFilter;
+    final seatsCount = monitor.totalAvailableSeats;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Aktif Takiplerim',
+          'Işjeň gözegçilikler',
           style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
         ),
         const SizedBox(height: 10),
-        _TrackerCard(
-          routeTitle: 'Aşgabat → Mary · 30 Noý',
-          wagonClass: 'Kupe',
-          statusWidget: Text(
-            'Gözegçilikde (2 min öň barlandy)',
-            style: AppTextStyles.labelSm(
-              color: palette.secondary,
-              tabular: true,
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        _TrackerCard(
-          routeTitle: 'Aşgabat → Türkmenbaşy · 28 Noý',
-          wagonClass: 'Kupe',
-          statusWidget: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-            decoration: BoxDecoration(
-              color: palette.secondaryContainer,
-              borderRadius: BorderRadius.circular(AppRadii.full),
-            ),
+        if (!hasActivity)
+          AppLottieShowcaseCard(
+            assetPath: AppAnimations.boardingPass,
+            animationHeight: 165,
+            fallbackIcon: Icons.confirmation_number_outlined,
             child: Text(
-              '2 ýer açyldy! — Bilet al',
-              style: AppTextStyles.labelSm(
-                color: palette.onSecondaryContainer,
-                tabular: true,
+              'Heniz işjeň gözegçilik ýok. Ýokardan ugur saýlap "Bilet çykanda habar ber" düwmesine basyň.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodySm(
+                color: AppColors.lightOnSurfaceVariant,
               ),
             ),
+          )
+        else ...[
+          _TrackerCard(
+            routeTitle: routeTitle,
+            wagonClass: '$classLabel · ${monitor.interval}s',
+            isRunning: monitor.running,
+            isSseConnected: monitor.isSseConnected,
+            lastCheckTime: monitor.lastCheckTime,
+            statusWidget: seatsCount > 0
+                ? GestureDetector(
+                    onTap: onViewTrains,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.secondaryContainer,
+                        borderRadius: BorderRadius.circular(AppRadii.full),
+                      ),
+                      child: Text(
+                        '$seatsCount ýer açyldy! — Bilet al',
+                        style: AppTextStyles.labelSm(
+                          color: palette.onSecondaryContainer,
+                          tabular: true,
+                        ),
+                      ),
+                    ),
+                  )
+                : Text(
+                    monitor.lastStatus.isNotEmpty
+                        ? monitor.lastStatus
+                        : (monitor.running
+                            ? 'Gözegçilikde...'
+                            : 'Tamamlandy'),
+                    style: AppTextStyles.labelSm(
+                      color: monitor.running
+                          ? palette.secondary
+                          : palette.onSurfaceVariant,
+                      tabular: true,
+                    ),
+                  ),
+            onStop: monitor.running ? onStopMonitor : null,
+            onViewTrains: monitor.trains.isNotEmpty ? onViewTrains : null,
           ),
-        ),
+          if (monitor.logs.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            GlassContainer(
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              backgroundColor: palette.glassPanelBg,
+              borderColor: palette.glassPanelBorder,
+              blurSigma: 20,
+              boxShadow: [
+                BoxShadow(
+                  color: palette.cardShadowColor,
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Soňky ýazgylar',
+                    style: AppTextStyles.labelSm(
+                      color: palette.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final entry in monitor.logs.take(4))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        children: [
+                          Text(
+                            entry.time,
+                            style: AppTextStyles.monoSm(
+                              color: palette.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              entry.msg,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.bodySm(
+                                color: entry.level == 'success'
+                                    ? palette.secondary
+                                    : (entry.level == 'error'
+                                        ? palette.error
+                                        : palette.onSurface),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -528,12 +806,22 @@ class _TrackerCard extends StatelessWidget {
   const _TrackerCard({
     required this.routeTitle,
     required this.wagonClass,
+    required this.isRunning,
+    required this.isSseConnected,
+    required this.lastCheckTime,
     required this.statusWidget,
+    this.onStop,
+    this.onViewTrains,
   });
 
   final String routeTitle;
   final String wagonClass;
+  final bool isRunning;
+  final bool isSseConnected;
+  final String lastCheckTime;
   final Widget statusWidget;
+  final VoidCallback? onStop;
+  final VoidCallback? onViewTrains;
 
   @override
   Widget build(BuildContext context) {
@@ -555,79 +843,116 @@ class _TrackerCard extends StatelessWidget {
         ),
       ],
       padding: const EdgeInsets.all(14),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: palette.surfaceContainerLow,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.train_outlined,
-              size: 18,
-              color: palette.primary,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: palette.surfaceContainerLow,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: ClipOval(
+                  child: AppLottie(
+                    assetPath: AppAnimations.ticketBell,
+                    size: 40,
+                    repeat: isRunning,
+                    fallbackIcon: Icons.train_outlined,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Text(
-                        routeTitle,
-                        style: AppTextStyles.bodyMd(
-                          color: palette.onSurface,
-                          tabular: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppColors.emerald,
-                            shape: BoxShape.circle,
+                        Expanded(
+                          child: Text(
+                            routeTitle,
+                            style: AppTextStyles.bodyMd(
+                              color: palette.onSurface,
+                              tabular: true,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 8),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: isRunning
+                                    ? AppColors.emerald
+                                    : palette.onSurfaceVariant,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              isRunning
+                                  ? (isSseConnected ? 'göni' : 'işleýär')
+                                  : 'tamamlandy',
+                              style: AppTextStyles.labelSm(
+                                color: palette.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
                         Text(
-                          'nabız',
-                          style: AppTextStyles.labelSm(
+                          lastCheckTime.isNotEmpty
+                              ? '$wagonClass · $lastCheckTime'
+                              : wagonClass,
+                          style: AppTextStyles.bodySm(
                             color: palette.onSurfaceVariant,
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        Flexible(child: statusWidget),
                       ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      wagonClass,
-                      style: AppTextStyles.bodySm(
-                        color: palette.onSurfaceVariant,
-                      ),
+              ),
+            ],
+          ),
+          if (onStop != null || onViewTrains != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (onViewTrains != null)
+                  TextButton(
+                    onPressed: onViewTrains,
+                    child: const Text('Otlylary gör'),
+                  ),
+                if (onStop != null)
+                  TextButton.icon(
+                    onPressed: onStop,
+                    icon: Icon(Icons.stop_circle_outlined,
+                        size: 16, color: palette.error),
+                    label: Text(
+                      'Duruz',
+                      style: AppTextStyles.labelSm(color: palette.error),
                     ),
-                    const SizedBox(width: 8),
-                    Flexible(child: statusWidget),
-                  ],
-                ),
+                  ),
               ],
             ),
-          ),
+          ],
         ],
       ),
     );

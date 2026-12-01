@@ -1,22 +1,31 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/failure.dart';
+import '../core/result.dart';
+import '../core/stations.dart';
+import '../models/api_models.dart';
+import '../providers/app_providers.dart';
+import '../providers/service_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_lottie.dart';
+import '../widgets/feedback_helpers.dart';
 import '../widgets/liquid_glass.dart';
-import 'passenger_screen.dart';
+import '../widgets/turkmen_calendar_sheet.dart';
+import 'seat_selection_screen.dart';
 
-/// Trains search & results tab faithfully matching `code_trains.html`
-/// with full light & dark mode support.
-class TrainsTab extends StatefulWidget {
+/// Trains search & live SSE results tab wired to `POST /api/monitor/start`,
+/// `POST /api/monitor/stop`, and `GET /api/events`.
+class TrainsTab extends ConsumerStatefulWidget {
   const TrainsTab({super.key});
 
   @override
-  State<TrainsTab> createState() => _TrainsTabState();
+  ConsumerState<TrainsTab> createState() => _TrainsTabState();
 }
 
-class _TrainsTabState extends State<TrainsTab> {
-  static const String _todayLabel = 'Thu, 26 Nov';
-  static const String _tomorrowLabel = 'Fri, 27 Nov';
-
+class _TrainsTabState extends ConsumerState<TrainsTab> {
   late final TextEditingController _originController;
   late final TextEditingController _destController;
   late final TextEditingController _dateController;
@@ -27,17 +36,35 @@ class _TrainsTabState extends State<TrainsTab> {
   bool _isDestFocused = false;
   bool _isTodaySelected = true;
   bool _hasSearched = false;
-  int _passengers = 2;
+  int _passengers = 1;
 
-  String _searchedOrigin = 'Aşgabat';
-  String _searchedDest = 'Türkmenbaşy';
+  String _sourceId = '17';
+  String _destId = '49';
+  late String _apiDate;
 
   @override
   void initState() {
     super.initState();
-    _originController = TextEditingController(text: 'Aşgabat');
-    _destController = TextEditingController(text: 'Türkmenbaşy');
-    _dateController = TextEditingController(text: _todayLabel);
+    final monitor = ref.read(monitorNotifierProvider);
+    final clock = ref.read(clockProvider);
+    final today = clock.now();
+    final todayApi = formatApiDate(today);
+
+    _sourceId = monitor.source.isNotEmpty ? monitor.source : '17';
+    _destId = monitor.destination.isNotEmpty ? monitor.destination : '49';
+    _apiDate = monitor.date.isNotEmpty ? monitor.date : todayApi;
+    _isTodaySelected = _apiDate == todayApi;
+    _hasSearched = monitor.running || monitor.trains.isNotEmpty;
+
+    _originController = TextEditingController(
+      text: stationNameForId(_sourceId),
+    );
+    _destController = TextEditingController(
+      text: stationNameForId(_destId),
+    );
+    _dateController = TextEditingController(
+      text: formatDisplayDateShort(_apiDate),
+    );
 
     _originFocusNode = FocusNode()
       ..addListener(() {
@@ -67,22 +94,60 @@ class _TrainsTabState extends State<TrainsTab> {
     final temp = _originController.text;
     _originController.text = _destController.text;
     _destController.text = temp;
-    if (_hasSearched) {
-      setState(() {
-        _searchedOrigin = _originController.text.trim().isEmpty
-            ? 'Aşgabat'
-            : _originController.text.trim();
-        _searchedDest = _destController.text.trim().isEmpty
-            ? 'Türkmenbaşy'
-            : _destController.text.trim();
-      });
-    }
+    setState(() {
+      final tmpId = _sourceId;
+      _sourceId = _destId;
+      _destId = tmpId;
+    });
+  }
+
+  Future<void> _pickStation({required bool isOrigin}) async {
+    final picked = await showStationPickerSheet(
+      context,
+      title: isOrigin ? 'Ugraýan stansiýasy' : 'Barýan stansiýasy',
+      selectedId: isOrigin ? _sourceId : _destId,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isOrigin) {
+        _sourceId = picked.id;
+        _originController.text = picked.name;
+      } else {
+        _destId = picked.id;
+        _destController.text = picked.name;
+      }
+    });
   }
 
   void _selectQuickDate({required bool isToday}) {
+    final now = ref.read(clockProvider).now();
+    final target = isToday ? now : now.add(const Duration(days: 1));
+    final apiDate = formatApiDate(target);
     setState(() {
       _isTodaySelected = isToday;
-      _dateController.text = isToday ? _todayLabel : _tomorrowLabel;
+      _apiDate = apiDate;
+      _dateController.text = formatDisplayDateShort(apiDate);
+    });
+  }
+
+  Future<void> _pickDate() async {
+    final now = ref.read(clockProvider).now();
+    final initial = tryParseApiDate(_apiDate) ?? now;
+    final picked = await showTurkmenCalendarSheet(
+      context,
+      initialDate: initial.isBefore(now) ? now : initial,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 90)),
+      today: now,
+      title: 'Gidiş senesi',
+    );
+    if (picked == null || !mounted) return;
+    final apiDate = formatApiDate(picked);
+    final todayApi = formatApiDate(now);
+    setState(() {
+      _apiDate = apiDate;
+      _isTodaySelected = apiDate == todayApi;
+      _dateController.text = formatDisplayDateShort(apiDate);
     });
   }
 
@@ -99,20 +164,58 @@ class _TrainsTabState extends State<TrainsTab> {
   }
 
   void _searchTrains() {
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _hasSearched = true;
-      _searchedOrigin = _originController.text.trim().isEmpty
-          ? 'Aşgabat'
-          : _originController.text.trim();
-      _searchedDest = _destController.text.trim().isEmpty
-          ? 'Türkmenbaşy'
-          : _destController.text.trim();
-    });
+    unawaited(_performSearchTrains());
   }
 
-  String get _passengersLabel =>
-      _passengers == 1 ? '1 Adult' : '$_passengers Adults';
+  Future<void> _performSearchTrains() async {
+    FocusScope.of(context).unfocus();
+
+    final resolvedSrc =
+        resolveStationId(_originController.text) ?? _sourceId;
+    final resolvedDst =
+        resolveStationId(_destController.text) ?? _destId;
+
+    if (resolvedSrc == resolvedDst) {
+      showAppAlert(
+        context,
+        'Ugraýan we barýan stansiýalar tapawutly bolmaly.',
+        isError: true,
+      );
+      return;
+    }
+
+    setState(() {
+      _hasSearched = true;
+      _sourceId = resolvedSrc;
+      _destId = resolvedDst;
+      _originController.text = stationNameForId(resolvedSrc);
+      _destController.text = stationNameForId(resolvedDst);
+    });
+
+    final request = MonitorStartRequest(
+      source: resolvedSrc,
+      destination: resolvedDst,
+      date: _apiDate,
+      adult: _passengers,
+      child: 0,
+      interval: 30,
+      fetchSeats: true,
+    );
+
+    final result =
+        await ref.read(monitorNotifierProvider.notifier).startMonitor(request);
+    if (!mounted) return;
+
+    if (result case Err(:final failure)) {
+      showAppAlert(
+        context,
+        describeApiFailure(failure),
+        isError: true,
+      );
+    }
+  }
+
+  String get _passengersLabel => '$_passengers uly';
 
   @override
   Widget build(BuildContext context) {
@@ -120,6 +223,9 @@ class _TrainsTabState extends State<TrainsTab> {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final topBarHeight = topInset + 56.0;
+    final monitor = ref.watch(monitorNotifierProvider);
+    final showResults =
+        _hasSearched || monitor.running || monitor.trains.isNotEmpty;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(16, topBarHeight + 8, 16, 96 + bottomInset),
@@ -127,7 +233,7 @@ class _TrainsTabState extends State<TrainsTab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Find your train',
+            'Otly gözle',
             style: AppTextStyles.headlineLgMobile(color: palette.onSurface),
           ),
           const SizedBox(height: 12),
@@ -140,22 +246,118 @@ class _TrainsTabState extends State<TrainsTab> {
             isOriginFocused: _isOriginFocused,
             isDestFocused: _isDestFocused,
             isTodaySelected: _isTodaySelected,
+            isSearching: monitor.isMutating,
             passengersLabel: _passengersLabel,
             onSwap: _swapStations,
+            onPickOrigin: () => unawaited(_pickStation(isOrigin: true)),
+            onPickDest: () => unawaited(_pickStation(isOrigin: false)),
+            onPickDate: () => unawaited(_pickDate()),
             onSelectToday: () => _selectQuickDate(isToday: true),
             onSelectTomorrow: () => _selectQuickDate(isToday: false),
             onDecrementPax: _decrementPassengers,
             onIncrementPax: _incrementPassengers,
             onSearch: _searchTrains,
           ),
-          if (_hasSearched) ...[
-            const SizedBox(height: 20),
+          if (showResults) ...[
+            const SizedBox(height: 16),
+            _LiveMonitorBanner(
+              monitor: monitor,
+              onStop: () {
+                unawaited(
+                  ref.read(monitorNotifierProvider.notifier).stopMonitor(),
+                );
+              },
+            ),
+            const SizedBox(height: 14),
             _TrainResultsSection(
-              origin: _searchedOrigin,
-              destination: _searchedDest,
+              origin: stationNameForId(monitor.source),
+              destination: stationNameForId(monitor.destination),
               passengers: _passengers,
+              trains: monitor.trains,
+              isRunning: monitor.running,
+              lastStatus: monitor.lastStatus,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LiveMonitorBanner extends StatelessWidget {
+  const _LiveMonitorBanner({
+    required this.monitor,
+    required this.onStop,
+  });
+
+  final MonitorState monitor;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return GlassContainer(
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      backgroundColor: palette.glassPanelBg,
+      borderColor: monitor.running
+          ? AppColors.emerald.withValues(alpha: 0.55)
+          : palette.glassPanelBorder,
+      blurSigma: 18,
+      boxShadow: [
+        BoxShadow(
+          color: palette.cardShadowColor,
+          blurRadius: 18,
+          offset: const Offset(0, 6),
+        ),
+      ],
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color:
+                  monitor.running ? AppColors.emerald : palette.onSurfaceVariant,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  monitor.lastStatus.isNotEmpty
+                      ? monitor.lastStatus
+                      : (monitor.running
+                          ? 'Gözegçilik işjeň · ${monitor.interval}s'
+                          : 'Gözegçilik duruzyldy'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.labelMd(color: palette.onSurface),
+                ),
+                if (monitor.lastCheckTime.isNotEmpty)
+                  Text(
+                    'Soňky barlag: ${monitor.lastCheckTime}'
+                    '${monitor.isSseConnected ? ' · SSE janly' : ''}',
+                    style: AppTextStyles.labelSm(
+                      color: palette.onSurfaceVariant,
+                      tabular: true,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (monitor.running)
+            TextButton(
+              onPressed: monitor.isMutating ? null : onStop,
+              child: Text(
+                'Duruz',
+                style: AppTextStyles.labelSm(color: palette.error),
+              ),
+            ),
         ],
       ),
     );
@@ -172,8 +374,12 @@ class _TrainSearchCard extends StatelessWidget {
     required this.isOriginFocused,
     required this.isDestFocused,
     required this.isTodaySelected,
+    required this.isSearching,
     required this.passengersLabel,
     required this.onSwap,
+    required this.onPickOrigin,
+    required this.onPickDest,
+    required this.onPickDate,
     required this.onSelectToday,
     required this.onSelectTomorrow,
     required this.onDecrementPax,
@@ -189,8 +395,12 @@ class _TrainSearchCard extends StatelessWidget {
   final bool isOriginFocused;
   final bool isDestFocused;
   final bool isTodaySelected;
+  final bool isSearching;
   final String passengersLabel;
   final VoidCallback onSwap;
+  final VoidCallback onPickOrigin;
+  final VoidCallback onPickDest;
+  final VoidCallback onPickDate;
   final VoidCallback onSelectToday;
   final VoidCallback onSelectTomorrow;
   final VoidCallback onDecrementPax;
@@ -226,21 +436,23 @@ class _TrainSearchCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _StationField(
-                    label: 'From',
+                    label: 'Nireden',
                     icon: Icons.trip_origin,
                     iconColor: palette.onSurfaceVariant,
                     controller: originController,
                     focusNode: originFocusNode,
                     isFocused: isOriginFocused,
+                    onPickTap: onPickOrigin,
                   ),
                   const SizedBox(height: 10),
                   _StationField(
-                    label: 'To',
+                    label: 'Nirä',
                     icon: Icons.location_on_outlined,
                     iconColor: palette.secondary,
                     controller: destController,
                     focusNode: destFocusNode,
                     isFocused: isDestFocused,
+                    onPickTap: onPickDest,
                   ),
                 ],
               ),
@@ -282,33 +494,22 @@ class _TrainSearchCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Departure',
+                      'Gidiş senesi',
                       style: AppTextStyles.labelSm(
                         color: palette.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(AppRadii.md),
-                        border: Border.all(color: palette.outlineVariant),
-                      ),
-                      child: TextField(
-                        controller: dateController,
-                        readOnly: true,
-                        style: AppTextStyles.bodyMd(
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: dateController,
+                      builder: (context, value, _) => GlassPickerField(
+                        icon: Icons.calendar_month_rounded,
+                        text: value.text,
+                        backgroundColor: palette.surfaceContainerLow,
+                        onTap: onPickDate,
+                        textStyle: AppTextStyles.bodyMd(
                           color: palette.onSurface,
                           tabular: true,
-                        ),
-                        decoration: const InputDecoration(
-                          border: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.zero,
                         ),
                       ),
                     ),
@@ -321,7 +522,7 @@ class _TrainSearchCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Passengers',
+                      'Ýolagçylar',
                       style: AppTextStyles.labelSm(
                         color: palette.onSurfaceVariant,
                       ),
@@ -368,13 +569,13 @@ class _TrainSearchCard extends StatelessWidget {
           Row(
             children: [
               _QuickDatePill(
-                label: 'Today',
+                label: 'Şu gün',
                 isSelected: isTodaySelected,
                 onTap: onSelectToday,
               ),
               const SizedBox(width: 8),
               _QuickDatePill(
-                label: 'Tomorrow',
+                label: 'Ertir',
                 isSelected: !isTodaySelected,
                 onTap: onSelectTomorrow,
               ),
@@ -383,7 +584,9 @@ class _TrainSearchCard extends StatelessWidget {
           const SizedBox(height: 12),
           DecoratedBox(
             decoration: BoxDecoration(
-              color: AppColors.emerald,
+              color: isSearching
+                  ? AppColors.emerald.withValues(alpha: 0.72)
+                  : AppColors.emerald,
               borderRadius: BorderRadius.circular(AppRadii.md),
               boxShadow: const [
                 BoxShadow(
@@ -397,7 +600,7 @@ class _TrainSearchCard extends StatelessWidget {
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadii.md),
               child: InkWell(
-                onTap: onSearch,
+                onTap: isSearching ? null : onSearch,
                 borderRadius: BorderRadius.circular(AppRadii.md),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -407,16 +610,27 @@ class _TrainSearchCard extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
-                        Icons.search,
-                        size: 16,
-                        color: AppColors.onEmerald,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Search Trains',
-                        style: AppTextStyles.labelLg(),
-                      ),
+                      if (isSearching)
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.onEmerald,
+                          ),
+                        )
+                      else ...[
+                        const Icon(
+                          Icons.search,
+                          size: 16,
+                          color: AppColors.onEmerald,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Otly gözle',
+                          style: AppTextStyles.labelLg(),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -437,6 +651,7 @@ class _StationField extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.isFocused,
+    required this.onPickTap,
   });
 
   final String label;
@@ -445,6 +660,7 @@ class _StationField extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final bool isFocused;
+  final VoidCallback onPickTap;
 
   @override
   Widget build(BuildContext context) {
@@ -479,9 +695,12 @@ class _StationField extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 12, right: 8),
-                child: Icon(icon, size: 16, color: iconColor),
+              GestureDetector(
+                onTap: onPickTap,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 12, right: 8),
+                  child: Icon(icon, size: 16, color: iconColor),
+                ),
               ),
               Expanded(
                 child: TextField(
@@ -573,28 +792,58 @@ class _TrainResultsSection extends StatelessWidget {
     required this.origin,
     required this.destination,
     required this.passengers,
+    required this.trains,
+    required this.isRunning,
+    required this.lastStatus,
   });
 
   final String origin;
   final String destination;
   final int passengers;
+  final List<TrainSummary> trains;
+  final bool isRunning;
+  final String lastStatus;
 
-  void _openPassengerScreen(
+  void _openSeatSelection(
     BuildContext context, {
-    required String trainCode,
-    required String wagonClass,
-    required int unitPriceTmt,
+    required TrainSummary train,
+    required WagonSummary wagon,
   }) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => PassengerScreen(
-          trainCode: trainCode,
-          wagonClass: wagonClass,
-          unitPriceTmt: unitPriceTmt,
-          requiredPassengers: passengers,
+    final parsedPrice = double.tryParse(
+          (wagon.price ?? '').replaceAll(',', '.').trim(),
+        ) ??
+        0;
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SeatSelectionScreen(
+            checkoutHref: wagon.href,
+            trainCode: train.train,
+            trainName: 'Demirýol ${train.train}',
+            routeSubtitle: '$origin → $destination · ${train.departure}',
+            initialClass: wagon.type,
+            initialPrice: parsedPrice,
+            requiredPassengers: passengers,
+          ),
         ),
       ),
     );
+  }
+
+  String _computeDuration(String dep, String arr) {
+    final depParts = dep.split(':');
+    final arrParts = arr.split(':');
+    if (depParts.length != 2 || arrParts.length != 2) return '—';
+    final dh = int.tryParse(depParts[0]);
+    final dm = int.tryParse(depParts[1]);
+    final ah = int.tryParse(arrParts[0]);
+    final am = int.tryParse(arrParts[1]);
+    if (dh == null || dm == null || ah == null || am == null) return '—';
+    var mins = (ah * 60 + am) - (dh * 60 + dm);
+    if (mins < 0) mins += 24 * 60;
+    final h = mins ~/ 60;
+    final m = mins % 60;
+    return '$h sag $m min';
   }
 
   @override
@@ -614,7 +863,7 @@ class _TrainResultsSection extends StatelessWidget {
               ),
             ),
             Text(
-              '3 trains',
+              '${trains.length} otly',
               style: AppTextStyles.bodySm(
                 color: palette.onSurfaceVariant,
                 tabular: true,
@@ -623,81 +872,80 @@ class _TrainResultsSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        _TrainResultCard(
-          trainCode: '062Ş',
-          isCodePrimary: true,
-          trainName: 'Hazar Express',
-          badgeLabel: 'Fastest',
-          isBadgeHighlight: true,
-          departureTime: '19:45',
-          departureStation: origin,
-          duration: '13h 25m',
-          arrivalTime: '09:10',
-          arrivalStation: destination,
-          classes: [
-            _WagonClassItem(
-              name: 'Platskart',
-              seatsText: '14 seats',
-              seatsColor: palette.secondary,
-              price: '45 TMT',
-              style: _WagonRowStyle.standard,
-              onTap: () => _openPassengerScreen(
-                context,
-                trainCode: '062Ş',
-                wagonClass: 'Platskart',
-                unitPriceTmt: 45,
+        if (trains.isEmpty)
+          AppLottieShowcaseCard(
+            assetPath: isRunning
+                ? AppAnimations.trainLoader
+                : AppAnimations.emptyPlatform,
+            animationHeight: 195,
+            fallbackIcon: Icons.train_outlined,
+            child: Text(
+              lastStatus.isNotEmpty
+                  ? lastStatus
+                  : (isRunning
+                      ? 'Elýeterli biletler barlanýar...'
+                      : 'Bilet tapylmady'),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodyMd(
+                color: AppColors.lightOnSurfaceVariant,
               ),
             ),
-            _WagonClassItem(
-              name: 'Kupe',
-              seatsText: '4 seats',
-              seatsColor: palette.onSecondaryContainer,
-              price: '85 TMT',
-              style: _WagonRowStyle.highlighted,
-              onTap: () => _openPassengerScreen(
-                context,
-                trainCode: '062Ş',
-                wagonClass: 'Kupe',
-                unitPriceTmt: 85,
+          )
+        else
+          for (var i = 0; i < trains.length; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: i < trains.length - 1 ? 12 : 0),
+              child: _TrainResultCard(
+                trainCode: trains[i].train,
+                isCodePrimary: i == 0,
+                trainName: 'Demirýol ${trains[i].train}',
+                badgeLabel: trains[i].wagons.any((w) => w.available > 0)
+                    ? 'Elýeterli'
+                    : 'Satyldy',
+                isBadgeHighlight:
+                    trains[i].wagons.any((w) => w.available > 0),
+                departureTime: trains[i].departure,
+                departureStation: origin,
+                duration: _computeDuration(
+                  trains[i].departure,
+                  trains[i].arrival,
+                ),
+                arrivalTime: trains[i].arrival,
+                arrivalStation: destination,
+                classes: [
+                  for (final wagon in trains[i].wagons)
+                    _WagonClassItem(
+                      wagonType: wagon.type,
+                      name: wagon.number.isNotEmpty
+                          ? '${wagon.type} · #${wagon.number}'
+                          : wagon.type,
+                      seatsText: wagon.available > 0
+                          ? '${wagon.available} orun'
+                          : 'Satyldy',
+                      seatsColor: wagon.available > 0
+                          ? palette.secondary
+                          : palette.onSurfaceVariant,
+                      price: wagon.available <= 0
+                          ? '—'
+                          : (wagon.price?.isNotEmpty == true
+                              ? '${wagon.price} TMT'
+                              : 'Saýla'),
+                      style: wagon.available <= 0 || wagon.href.isEmpty
+                          ? _WagonRowStyle.soldOut
+                          : (wagon.type.toLowerCase().contains('kupe')
+                              ? _WagonRowStyle.highlighted
+                              : _WagonRowStyle.standard),
+                      onTap: wagon.available > 0 && wagon.href.isNotEmpty
+                          ? () => _openSeatSelection(
+                                context,
+                                train: trains[i],
+                                wagon: wagon,
+                              )
+                          : null,
+                    ),
+                ],
               ),
             ),
-            _WagonClassItem(
-              name: 'SV',
-              seatsText: 'Sold Out',
-              seatsColor: palette.onSurfaceVariant,
-              price: '—',
-              style: _WagonRowStyle.soldOut,
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _TrainResultCard(
-          trainCode: '094A',
-          isCodePrimary: false,
-          trainName: 'Garagum Dayliner',
-          badgeLabel: 'Direct',
-          isBadgeHighlight: false,
-          departureTime: '08:15',
-          departureStation: origin,
-          duration: '12h 10m',
-          arrivalTime: '20:25',
-          arrivalStation: destination,
-          classes: [
-            _WagonClassItem(
-              name: 'Platskart',
-              seatsText: '22 seats',
-              seatsColor: palette.secondary,
-              price: '42 TMT',
-              style: _WagonRowStyle.standard,
-              onTap: () => _openPassengerScreen(
-                context,
-                trainCode: '094A',
-                wagonClass: 'Platskart',
-                unitPriceTmt: 42,
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }
@@ -707,6 +955,7 @@ enum _WagonRowStyle { standard, highlighted, soldOut }
 
 class _WagonClassItem {
   const _WagonClassItem({
+    required this.wagonType,
     required this.name,
     required this.seatsText,
     required this.seatsColor,
@@ -715,6 +964,7 @@ class _WagonClassItem {
     this.onTap,
   });
 
+  final String wagonType;
   final String name;
   final String seatsText;
   final Color seatsColor;
@@ -1004,28 +1254,56 @@ class _WagonClassRow extends StatelessWidget {
             border: border,
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              if (isSoldOut)
-                Text(
-                  '${item.name} · ${item.seatsText}',
-                  style: AppTextStyles.labelMd(color: palette.onSurfaceVariant),
-                )
-              else
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '${item.name} · ',
-                        style: AppTextStyles.labelMd(color: palette.onSurface),
-                      ),
-                      TextSpan(
-                        text: item.seatsText,
-                        style: AppTextStyles.labelMd(color: item.seatsColor),
-                      ),
-                    ],
-                  ),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: isHighlighted
+                      ? AppColors.emerald.withValues(alpha: 0.16)
+                      : palette.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
                 ),
+                alignment: Alignment.center,
+                child: Icon(
+                  wagonClassIcon(item.wagonType),
+                  size: 16,
+                  color: isSoldOut
+                      ? palette.onSurfaceVariant
+                      : (isHighlighted
+                          ? AppColors.emeraldDeep
+                          : palette.primary),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: isSoldOut
+                    ? Text(
+                        '${item.name} · ${item.seatsText}',
+                        style: AppTextStyles.labelMd(
+                          color: palette.onSurfaceVariant,
+                        ),
+                      )
+                    : Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${item.name} · ',
+                              style: AppTextStyles.labelMd(
+                                color: palette.onSurface,
+                              ),
+                            ),
+                            TextSpan(
+                              text: item.seatsText,
+                              style: AppTextStyles.labelMd(
+                                color: item.seatsColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 8),
               Text(
                 item.price,
                 style: isSoldOut
