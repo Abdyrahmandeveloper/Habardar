@@ -248,7 +248,7 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
           trainCode: widget.trainCode,
           trainName: widget.trainName.isNotEmpty
               ? widget.trainName
-              : 'Demirýol ${widget.trainCode}',
+              : 'Ýolagçy otly',
           routeSubtitle: widget.routeSubtitle,
           onBack: () => Navigator.of(context).pop(),
         ),
@@ -277,7 +277,9 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
               : widget.trainCode;
           final trainName = widget.trainName.isNotEmpty
               ? widget.trainName
-              : 'Demirýol $trainCode';
+              : (data.serviceType.isNotEmpty
+                  ? data.serviceType
+                  : 'Ýolagçy otly');
           final routeSubtitle = data.source.isNotEmpty && data.destination.isNotEmpty
               ? '${data.source} → ${data.destination}'
               : widget.routeSubtitle;
@@ -448,7 +450,7 @@ class _SeatsLoadingView extends StatelessWidget {
                         'Orun kartasy ýüklenýär...',
                         textAlign: TextAlign.center,
                         style: AppTextStyles.bodyMd(
-                          color: AppColors.lightOnSurface,
+                          color: palette.onSurface,
                         ),
                       ),
                     ),
@@ -509,7 +511,7 @@ class _SeatsErrorView extends StatelessWidget {
                         message,
                         textAlign: TextAlign.center,
                         style: AppTextStyles.bodyMd(
-                          color: AppColors.lightOnSurface,
+                          color: palette.onSurface,
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -616,23 +618,27 @@ class _UnifiedStickyHeader extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: palette.primary,
-                              borderRadius: BorderRadius.circular(AppRadii.sm),
-                            ),
-                            child: Text(
-                              trainCode,
-                              style: AppTextStyles.monoSm(
-                                color: palette.onPrimary,
+                          if (trainCode.isNotEmpty && trainCode != '—') ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.primary,
+                                borderRadius: BorderRadius.circular(AppRadii.sm),
+                              ),
+                              child: Text(
+                                trainCode.startsWith('№')
+                                    ? trainCode
+                                    : '№ $trainCode',
+                                style: AppTextStyles.monoSm(
+                                  color: palette.onPrimary,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
+                            const SizedBox(width: 6),
+                          ],
                           Expanded(
                             child: Text(
                               trainName,
@@ -953,6 +959,27 @@ class _LegendItem extends StatelessWidget {
   }
 }
 
+/// Groups wagon seats into compartment sections ordered sequentially by seat
+/// number (`01..06` for 3-tier Plaskart, `01..04` for 2-tier Kupe, `01..02` for VIP).
+List<List<SeatInfo>> groupSeatsIntoCompartments(List<SeatInfo> seats) {
+  if (seats.isEmpty) return const [];
+  final ordered = List<SeatInfo>.from(seats)
+    ..sort((a, b) => a.numericLabel.compareTo(b.numericLabel));
+
+  final hasTier3 = ordered.any((s) => s.level.trim() == '3');
+  final hasTier2 = ordered.any((s) => s.level.trim() == '2');
+  final perCompartment = hasTier3 ? 6 : (hasTier2 ? 4 : 2);
+
+  final compartments = <List<SeatInfo>>[];
+  for (var i = 0; i < ordered.length; i += perCompartment) {
+    final end = (i + perCompartment < ordered.length)
+        ? i + perCompartment
+        : ordered.length;
+    compartments.add(ordered.sublist(i, end));
+  }
+  return compartments;
+}
+
 class _WagonBlock extends StatelessWidget {
   const _WagonBlock({
     super.key,
@@ -970,13 +997,7 @@ class _WagonBlock extends StatelessWidget {
     final palette = context.palette;
     final isFull = wagon.isFull;
     final wagonNumber = wagon.number.padLeft(2, '0');
-
-    // Group seats into compartments of up to 6 seats (2 rows x 3 cols).
-    final compartments = <List<SeatInfo>>[];
-    for (var i = 0; i < wagon.seats.length; i += 6) {
-      final end = (i + 6 < wagon.seats.length) ? i + 6 : wagon.seats.length;
-      compartments.add(wagon.seats.sublist(i, end));
-    }
+    final compartments = groupSeatsIntoCompartments(wagon.seats);
 
     return GlassContainer(
       borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -1073,7 +1094,7 @@ class _WagonBlock extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: Text(
-                'Wagon $wagonNumber has no available seats.',
+                'Wagon $wagonNumber doly — boş orun ýok.',
                 style: AppTextStyles.bodySm(color: palette.onSurfaceVariant),
               ),
             )
@@ -1096,7 +1117,7 @@ class _WagonBlock extends StatelessWidget {
                           return RotatedBox(
                             quarterTurns: 1,
                             child: Text(
-                              'Corridor',
+                              'Geçelge',
                               style: AppTextStyles.labelSm(
                                 color: palette.onSurfaceVariant,
                               ),
@@ -1111,15 +1132,9 @@ class _WagonBlock extends StatelessWidget {
                     child: Column(
                       children: List.generate(compartments.length, (secIndex) {
                         final group = compartments[secIndex];
-                        final topSeats = <SeatInfo>[];
-                        final bottomSeats = <SeatInfo>[];
-                        for (var i = 0; i < group.length; i++) {
-                          if (i.isEven) {
-                            topSeats.add(group[i]);
-                          } else {
-                            bottomSeats.add(group[i]);
-                          }
-                        }
+                        final splitAt = (group.length / 2).ceil();
+                        final topSeats = group.sublist(0, splitAt);
+                        final bottomSeats = group.sublist(splitAt);
                         return Padding(
                           padding: EdgeInsets.only(
                             bottom: secIndex < compartments.length - 1 ? 6 : 0,

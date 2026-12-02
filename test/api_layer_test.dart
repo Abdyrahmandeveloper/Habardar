@@ -481,11 +481,13 @@ void main() {
       expect(train.departure, equals('13:50'));
       expect(train.arrival, equals('02:17'));
     });
-    test('parses split-span price and wagon class from RSC booking stream', () {
+    test('parses split-span price, wagon class, service type, and split train number', () {
       final trainCard = {
         'data-slot': 'item',
         'children': [
-          '№ 95',
+          'Tiz otly',
+          ' · ',
+          ['№', '95'],
           '13:50',
           '02:17',
           {
@@ -522,7 +524,10 @@ void main() {
       final result = RscParsers.parseBooking(rscBody);
       expect(result, isA<Ok<RscBookingOutcome, ApiFailure>>());
       final outcome = (result as Ok<RscBookingOutcome, ApiFailure>).value;
-      final wagons = outcome.trains.single.wagons;
+      final train = outcome.trains.single;
+      expect(train.train, '95');
+      expect(train.serviceType, 'Tiz otly');
+      final wagons = train.wagons;
       expect(wagons.length, 2);
       expect(wagons[0].type, 'Plaskart');
       expect(wagons[0].price, '24.50');

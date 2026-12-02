@@ -428,6 +428,7 @@ final class DirectRailwayApiService implements DemiryolApiService {
             train.train.toLowerCase().contains(trainNeedle))
           TrainSummary(
             train: train.train,
+            serviceType: train.serviceType,
             departure: train.departure,
             arrival: train.arrival,
             wagons: [
@@ -458,6 +459,8 @@ final class DirectRailwayApiService implements DemiryolApiService {
   ) async {
     final enriched = <TrainSummary>[];
     for (final train in trains) {
+      var resolvedTrainNo = train.train;
+      var resolvedServiceType = train.serviceType;
       final updatedWagons = <WagonSummary>[];
       for (final wagon in train.wagons) {
         if (wagon.available <= 0 || wagon.href.isEmpty) {
@@ -466,6 +469,13 @@ final class DirectRailwayApiService implements DemiryolApiService {
         }
         final checkoutRes = await fetchCheckoutSeats(wagon.href);
         if (checkoutRes case Ok(:final value)) {
+          if ((resolvedTrainNo.isEmpty || resolvedTrainNo == '—') &&
+              value.trainRunNumber.isNotEmpty) {
+            resolvedTrainNo = value.trainRunNumber;
+          }
+          if (resolvedServiceType.isEmpty && value.serviceType.isNotEmpty) {
+            resolvedServiceType = value.serviceType;
+          }
           final resolvedType = value.wagons.isNotEmpty &&
                   value.wagons.first.wagonTypeTitle.isNotEmpty
               ? value.wagons.first.wagonTypeTitle
@@ -494,7 +504,8 @@ final class DirectRailwayApiService implements DemiryolApiService {
       }
       enriched.add(
         TrainSummary(
-          train: train.train,
+          train: resolvedTrainNo,
+          serviceType: resolvedServiceType,
           departure: train.departure,
           arrival: train.arrival,
           wagons: updatedWagons,

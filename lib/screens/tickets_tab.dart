@@ -120,6 +120,8 @@ class _TicketsLoadingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return AppLottieShowcaseCard(
       assetPath: AppAnimations.ticketScanLoader,
       animationHeight: 185,
@@ -127,7 +129,7 @@ class _TicketsLoadingCard extends StatelessWidget {
       child: Text(
         'Biletler ýüklenýär...',
         textAlign: TextAlign.center,
-        style: AppTextStyles.bodyMd(color: AppColors.lightOnSurfaceVariant),
+        style: AppTextStyles.bodyMd(color: palette.onSurfaceVariant),
       ),
     );
   }
@@ -157,7 +159,7 @@ class _TicketsErrorCard extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMd(color: AppColors.lightOnSurface),
+            style: AppTextStyles.bodyMd(color: palette.onSurface),
           ),
           const SizedBox(height: 12),
           Align(
@@ -179,6 +181,8 @@ class _TicketsEmptyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return AppLottieShowcaseCard(
       assetPath: AppAnimations.emptyPlatform,
       animationHeight: 205,
@@ -189,14 +193,14 @@ class _TicketsEmptyCard extends StatelessWidget {
             'Heniz bilet ýok',
             textAlign: TextAlign.center,
             style: AppTextStyles.headlineTitleMd(
-              color: AppColors.lightOnSurface,
+              color: palette.onSurface,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Satyn alnan ýa-da töleg edilen biletler şu ýerde görkeziler.',
             textAlign: TextAlign.center,
-            style: AppTextStyles.bodySm(color: AppColors.lightOnSurfaceVariant),
+            style: AppTextStyles.bodySm(color: palette.onSurfaceVariant),
           ),
         ],
       ),

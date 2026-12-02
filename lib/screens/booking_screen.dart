@@ -802,6 +802,8 @@ class _BookingSuccessCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return AppLottieShowcaseCard(
       assetPath: AppAnimations.ticketValidated,
       animationHeight: 170,
@@ -814,9 +816,9 @@ class _BookingSuccessCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.check_circle_rounded,
-                color: AppColors.emeraldDeep,
+                color: palette.secondary,
                 size: 20,
               ),
               const SizedBox(width: 8),
@@ -824,7 +826,7 @@ class _BookingSuccessCard extends StatelessWidget {
                 child: Text(
                   'Bron döredildi!',
                   style: AppTextStyles.headlineTitleMd(
-                    color: AppColors.lightOnSurface,
+                    color: palette.onSurface,
                   ),
                 ),
               ),
@@ -834,12 +836,12 @@ class _BookingSuccessCard extends StatelessWidget {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.lightPrimary,
+                  color: palette.primary,
                   borderRadius: BorderRadius.circular(AppRadii.sm),
                 ),
                 child: Text(
                   response.bookingNumber,
-                  style: AppTextStyles.monoMd(color: AppColors.lightOnPrimary),
+                  style: AppTextStyles.monoMd(color: palette.onPrimary),
                 ),
               ),
             ],
@@ -847,7 +849,7 @@ class _BookingSuccessCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'Bank tölegini tamamlamak üçin aşakdaky düwmä basyň. Tölegden soň bilet "Biletlerim" bölüminde peýda bolar.',
-            style: AppTextStyles.bodySm(color: AppColors.lightOnSurfaceVariant),
+            style: AppTextStyles.bodySm(color: palette.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
           DecoratedBox(

@@ -7,7 +7,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:demiryol_apps/core/failure.dart';
 import 'package:demiryol_apps/core/result.dart';
 import 'package:demiryol_apps/main.dart';
+import 'package:demiryol_apps/models/api_models.dart';
 import 'package:demiryol_apps/providers/service_providers.dart';
+import 'package:demiryol_apps/screens/seat_selection_screen.dart';
+import 'package:demiryol_apps/services/demiryol_api_service.dart';
 import 'package:demiryol_apps/services/url_launcher_gateway.dart';
 import 'package:demiryol_apps/theme/app_theme.dart';
 import 'package:demiryol_apps/widgets/app_lottie.dart';
@@ -80,21 +83,34 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Otly gözle'), findsNWidgets(2));
-      expect(find.text('Demirýol 95'), findsNothing);
+      expect(find.text('Tiz otly'), findsNothing);
 
       // Tap Otly gözle -> calls startMonitor & receives SSE trains event.
       await tester.tap(find.text('Otly gözle').last);
       await tester.pumpAndSettle();
 
-      expect(find.text('Demirýol 95'), findsOneWidget);
+      expect(find.text('№ 95'), findsOneWidget);
+      expect(find.text('Tiz otly'), findsOneWidget);
       expect(find.text('Bilet bar! 39 orun'), findsOneWidget);
-      expect(find.textContaining('Plaskart · #3'), findsOneWidget);
+      expect(find.text('Plaskart · 35 orun'), findsOneWidget);
       expect(find.text('45 TMT'), findsOneWidget);
+      expect(find.textContaining('#3'), findsNothing);
+      expect(find.textContaining('#4'), findsNothing);
+
+      // Both Plaskart and Kupe have available seats -> both highlighted green.
+      final plaskartText = find.text('Plaskart · 35 orun');
+      final plaskartBox = tester.widget<Container>(
+        find.ancestor(of: plaskartText, matching: find.byType(Container)).first,
+      );
+      expect(
+        (plaskartBox.decoration! as BoxDecoration).border,
+        equals(Border.all(color: AppColors.emerald, width: 2)),
+      );
 
       // Sold out SV does not navigate.
-      await tester.ensureVisible(find.text('SV · #5 · Satyldy'));
+      await tester.ensureVisible(find.text('SV · Satyldy'));
       await tester.pump();
-      await tester.tap(find.text('SV · #5 · Satyldy'));
+      await tester.tap(find.text('SV · Satyldy'));
       await tester.pumpAndSettle();
       expect(find.text('Wagon saýlaň'), findsNothing);
 
@@ -256,12 +272,15 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
-            theme: AppThemes.light(),
+            theme: AppThemes.dark(),
+            darkTheme: AppThemes.dark(),
+            themeMode: ThemeMode.dark,
             home: const Scaffold(
               body: SingleChildScrollView(
                 child: Column(
                   children: [
                     AppLottie(assetPath: AppAnimations.logoMorph, size: 48),
+                    AppLottie(assetPath: AppAnimations.ticketBell, size: 40),
                     AppLottieShowcaseCard(
                       assetPath: AppAnimations.trainLoader,
                       animationHeight: 160,
@@ -385,6 +404,191 @@ void main() {
       expect(selected?.value, 'SV');
     },
   );
+
+  testWidgets(
+    'groupSeatsIntoCompartments and SeatSelectionScreen keep 01..03 (1..3 gat) on top and 04..06 (1..3 gat) below',
+    (WidgetTester tester) async {
+      final plaskartSeats = [
+        for (var i = 1; i <= 6; i++)
+          SeatInfo(
+            id: i,
+            label: '$i',
+            level: '${((i - 1) % 3) + 1}',
+            available: true,
+          ),
+      ];
+      final plaskartGroups = groupSeatsIntoCompartments(plaskartSeats);
+      expect(plaskartGroups.length, 1);
+      expect(plaskartGroups.single.map((s) => s.label).toList(), [
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+        '6',
+      ]);
+
+      final kupeSeats = [
+        for (var i = 1; i <= 8; i++)
+          SeatInfo(
+            id: i,
+            label: '$i',
+            level: i.isOdd ? '1' : '2',
+            available: true,
+          ),
+      ];
+      final kupeGroups = groupSeatsIntoCompartments(kupeSeats);
+      expect(kupeGroups.length, 2);
+      expect(kupeGroups[0].map((s) => s.label).toList(), ['1', '2', '3', '4']);
+      expect(kupeGroups[1].map((s) => s.label).toList(), ['5', '6', '7', '8']);
+
+      final fakeApi = _CustomCheckoutFakeApi(
+        CheckoutSeatsResponse(
+          ok: true,
+          tripId: 1,
+          journeyId: 2,
+          source: 'Aşgabat',
+          destination: 'Türkmenabat',
+          departureTime: '2026-12-01T13:50:00+05:00',
+          arrivalTime: '2026-12-02T02:17:00+05:00',
+          trainRunNumber: '95',
+          serviceType: 'Tiz otly',
+          wagons: [
+            CheckoutWagon(
+              id: 1,
+              number: '1',
+              wagonTypeId: 3,
+              wagonTypeTitle: 'Plaskart',
+              availableCount: 6,
+              totalSeats: 6,
+              seats: plaskartSeats,
+            ),
+          ],
+          totalAvailable: 6,
+          extras: CheckoutExtras.fromJson(const {}),
+          savedPassengers: const [],
+          defaultPhone: '65254766',
+          defaultEmail: 'test@example.com',
+          basePrice: 42,
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            demiryolApiServiceProvider.overrideWithValue(fakeApi),
+            lottieAnimationsEnabledProvider.overrideWithValue(false),
+          ],
+          child: MaterialApp(
+            theme: AppThemes.light(),
+            home: const SeatSelectionScreen(
+              checkoutHref: '/booking/checkout?trip=1&wagon=3',
+              trainCode: '95',
+              trainName: 'Tiz otly',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final r1 = tester.getRect(find.text('01'));
+      final r2 = tester.getRect(find.text('02'));
+      final r3 = tester.getRect(find.text('03'));
+      final r4 = tester.getRect(find.text('04'));
+      final r5 = tester.getRect(find.text('05'));
+      final r6 = tester.getRect(find.text('06'));
+
+      // Top row: 01, 02, 03 left-to-right on the same row.
+      expect(r1.center.dy, closeTo(r2.center.dy, 2));
+      expect(r2.center.dy, closeTo(r3.center.dy, 2));
+      expect(r1.left, lessThan(r2.left));
+      expect(r2.left, lessThan(r3.left));
+
+      // Bottom row: 04, 05, 06 strictly below top row, left-to-right.
+      expect(r4.center.dy, closeTo(r5.center.dy, 2));
+      expect(r5.center.dy, closeTo(r6.center.dy, 2));
+      expect(r4.top, greaterThan(r1.bottom));
+      expect(r4.left, lessThan(r5.left));
+      expect(r5.left, lessThan(r6.left));
+    },
+  );
+}
+
+final class _CustomCheckoutFakeApi implements DemiryolApiService {
+  _CustomCheckoutFakeApi(this._checkout);
+
+  final CheckoutSeatsResponse _checkout;
+  final FakeDemiryolApiService _inner = FakeDemiryolApiService();
+
+  @override
+  String get baseUrl => _inner.baseUrl;
+
+  @override
+  Future<Result<CheckoutSeatsResponse, ApiFailure>> fetchCheckoutSeats(
+    String href,
+  ) async =>
+      Ok(_checkout);
+
+  @override
+  Future<Result<SendPhoneResponse, ApiFailure>> sendPhone({
+    required String phone,
+    String nextPath = '/booking',
+  }) =>
+      _inner.sendPhone(phone: phone, nextPath: nextPath);
+
+  @override
+  Future<Result<VerifyOtpResponse, ApiFailure>> verifyOtp({
+    required String phone,
+    required String otp,
+    String nextPath = '/booking',
+  }) =>
+      _inner.verifyOtp(phone: phone, otp: otp, nextPath: nextPath);
+
+  @override
+  Future<Result<AppBackendState, ApiFailure>> fetchState() =>
+      _inner.fetchState();
+
+  @override
+  Future<Result<MonitorStartResponse, ApiFailure>> startMonitor(
+    MonitorStartRequest request,
+  ) =>
+      _inner.startMonitor(request);
+
+  @override
+  Future<Result<String, ApiFailure>> stopMonitor() => _inner.stopMonitor();
+
+  @override
+  Stream<Result<MonitorEvent, ApiFailure>> watchEvents() =>
+      _inner.watchEvents();
+
+  @override
+  Future<Result<BookTicketResponse, ApiFailure>> bookTicket(
+    BookTicketRequest request,
+  ) =>
+      _inner.bookTicket(request);
+
+  @override
+  Future<Result<SavePassengerResponse, ApiFailure>> savePassenger(
+    SavePassengerRequest request,
+  ) =>
+      _inner.savePassenger(request);
+
+  @override
+  Future<Result<List<PassengerProfile>, ApiFailure>> fetchPassengers() =>
+      _inner.fetchPassengers();
+
+  @override
+  Future<Result<TicketsResponse, ApiFailure>> fetchTickets({
+    int offset = 0,
+    int limit = 50,
+  }) =>
+      _inner.fetchTickets(offset: offset, limit: limit);
+
+  @override
+  Future<void> signOut() => _inner.signOut();
+
+  @override
+  void close() => _inner.close();
 }
 
 final class _RecordingUrlLauncherGateway implements UrlLauncherGateway {

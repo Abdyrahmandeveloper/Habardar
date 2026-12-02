@@ -690,7 +690,7 @@ class _ActiveTrackersSection extends StatelessWidget {
               'Heniz işjeň gözegçilik ýok. Ýokardan ugur saýlap "Bilet çykanda habar ber" düwmesine basyň.',
               textAlign: TextAlign.center,
               style: AppTextStyles.bodySm(
-                color: AppColors.lightOnSurfaceVariant,
+                color: palette.onSurfaceVariant,
               ),
             ),
           )
@@ -852,7 +852,13 @@ class _TrackerCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: palette.surfaceContainerLow,
+                  color: palette.isDark
+                      ? const Color.fromRGBO(16, 185, 129, 0.14)
+                      : palette.surfaceContainerLow,
+                  border: Border.all(
+                    color: palette.glassPillBorder,
+                    width: 0.8,
+                  ),
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,

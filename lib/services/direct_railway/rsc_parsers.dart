@@ -78,16 +78,37 @@ abstract final class RscParsers {
   static TrainSummary _parseTrainCard(Map<String, Object?> card) {
     final texts = RscStreamParser.collectTexts(card);
     var trainNumber = '';
+    var serviceType = '';
     final times = <String>[];
 
-    for (final t in texts) {
-      if (_trainNoPattern.hasMatch(t) && trainNumber.isEmpty) {
-        trainNumber = _trainNoPattern
-            .firstMatch(t)!
-            .group(0)!
-            .replaceAll('№', '')
-            .trim();
-      } else if (_timePattern.hasMatch(t)) {
+    for (var i = 0; i < texts.length; i++) {
+      final t = texts[i].trim();
+      if (t.isEmpty) continue;
+
+      if (trainNumber.isEmpty) {
+        final combinedMatch = _trainNoPattern.firstMatch(t);
+        if (combinedMatch != null) {
+          trainNumber = combinedMatch.group(0)!.replaceAll('№', '').trim();
+          continue;
+        }
+        if ((t == '№' || t.endsWith('№')) && i + 1 < texts.length) {
+          final next = texts[i + 1].trim();
+          if (RegExp(r'^\d+[A-Za-z]?$').hasMatch(next)) {
+            trainNumber = next;
+            i++;
+            continue;
+          }
+        }
+      }
+
+      if (serviceType.isEmpty &&
+          t.toLowerCase().contains('otly') &&
+          !t.toLowerCase().contains('tapylmady')) {
+        serviceType = t;
+        continue;
+      }
+
+      if (_timePattern.hasMatch(t)) {
         times.add(t);
       }
     }
@@ -114,6 +135,7 @@ abstract final class RscParsers {
 
     return TrainSummary(
       train: trainNumber.isNotEmpty ? trainNumber : '—',
+      serviceType: serviceType,
       departure: departure,
       arrival: arrival,
       wagons: wagons,
@@ -202,7 +224,7 @@ abstract final class RscParsers {
         '3' => 'Plaskart',
         '2' => 'Kupe',
         '1' => 'VIP Kupe',
-        _ => wagonTypeId.isNotEmpty ? 'Wagon #$wagonTypeId' : 'Wagon',
+        _ => 'Wagon',
       };
 
   static Result<CheckoutSeatsResponse, ApiFailure> parseCheckout(
@@ -363,6 +385,11 @@ abstract final class RscParsers {
         defaultPhone: defaultPhone.isNotEmpty ? defaultPhone : fallbackPhone,
         defaultEmail: defaultEmail,
         basePrice: basePrice,
+        serviceType: (firstJourney['service_type_title'] ??
+                trip['service_type_title'] ??
+                '')
+            .toString()
+            .trim(),
       ),
     );
   }

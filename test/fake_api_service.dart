@@ -46,6 +46,7 @@ final class FakeDemiryolApiService implements DemiryolApiService {
   static const _sampleTrains = [
     TrainSummary(
       train: '95',
+      serviceType: 'Tiz otly',
       departure: '13:50',
       arrival: '02:17',
       wagons: [
@@ -214,6 +215,7 @@ final class FakeDemiryolApiService implements DemiryolApiService {
         ],
         totalAvailable: 4,
         basePrice: 85,
+        serviceType: 'Tiz otly',
         extras: CheckoutExtras.fromJson(const {}),
         savedPassengers: List.unmodifiable(_passengers),
         defaultPhone: '65254766',

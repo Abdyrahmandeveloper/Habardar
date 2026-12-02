@@ -136,6 +136,7 @@ final class TrainSummary {
     required this.departure,
     required this.arrival,
     required this.wagons,
+    this.serviceType = '',
   });
 
   factory TrainSummary.fromJson(Map<String, Object?> json) {
@@ -146,6 +147,7 @@ final class TrainSummary {
       wagons: _asList(json['wagons'])
           .map((e) => WagonSummary.fromJson(_asMap(e)))
           .toList(growable: false),
+      serviceType: _asString(json['service_type']),
     );
   }
 
@@ -153,6 +155,7 @@ final class TrainSummary {
   final String departure;
   final String arrival;
   final List<WagonSummary> wagons;
+  final String serviceType;
 }
 
 @immutable
@@ -592,6 +595,7 @@ final class CheckoutSeatsResponse {
     required this.defaultPhone,
     required this.defaultEmail,
     this.basePrice = 0,
+    this.serviceType = '',
   });
 
   factory CheckoutSeatsResponse.fromJson(Map<String, Object?> json) {
@@ -615,6 +619,7 @@ final class CheckoutSeatsResponse {
       defaultPhone: _asString(json['default_phone']),
       defaultEmail: _asString(json['default_email']),
       basePrice: _asDouble(json['base_price']),
+      serviceType: _asString(json['service_type']),
     );
   }
 
@@ -633,6 +638,7 @@ final class CheckoutSeatsResponse {
   final String defaultPhone;
   final String defaultEmail;
   final double basePrice;
+  final String serviceType;
 }
 
 @immutable

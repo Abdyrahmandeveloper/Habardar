@@ -115,7 +115,7 @@ class _PassengerScreenState extends ConsumerState<PassengerScreen>
     if (widget.draft != null && widget.draft!.trainCode.isNotEmpty) {
       return widget.draft!.trainCode;
     }
-    return widget.trainCode.isNotEmpty ? widget.trainCode : 'Demirýol';
+    return widget.trainCode.isNotEmpty ? widget.trainCode : 'Ýolagçy otly';
   }
 
   String get _headerSubtitle {

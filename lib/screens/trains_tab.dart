@@ -813,13 +813,18 @@ class _TrainResultsSection extends StatelessWidget {
           (wagon.price ?? '').replaceAll(',', '.').trim(),
         ) ??
         0;
+    final cleanTrainCode =
+        (train.train.isEmpty || train.train == '—') ? '' : train.train;
+    final resolvedTitle = train.serviceType.isNotEmpty
+        ? train.serviceType
+        : 'Ýolagçy otly';
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SeatSelectionScreen(
             checkoutHref: wagon.href,
-            trainCode: train.train,
-            trainName: 'Demirýol ${train.train}',
+            trainCode: cleanTrainCode,
+            trainName: resolvedTitle,
             routeSubtitle: '$origin → $destination · ${train.departure}',
             initialClass: wagon.type,
             initialPrice: parsedPrice,
@@ -887,7 +892,7 @@ class _TrainResultsSection extends StatelessWidget {
                       : 'Bilet tapylmady'),
               textAlign: TextAlign.center,
               style: AppTextStyles.bodyMd(
-                color: AppColors.lightOnSurfaceVariant,
+                color: palette.onSurfaceVariant,
               ),
             ),
           )
@@ -896,9 +901,16 @@ class _TrainResultsSection extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(bottom: i < trains.length - 1 ? 12 : 0),
               child: _TrainResultCard(
-                trainCode: trains[i].train,
+                trainCode: (trains[i].train.isNotEmpty &&
+                        trains[i].train != '—')
+                    ? (trains[i].train.startsWith('№')
+                        ? trains[i].train
+                        : '№ ${trains[i].train}')
+                    : '',
                 isCodePrimary: i == 0,
-                trainName: 'Demirýol ${trains[i].train}',
+                trainName: trains[i].serviceType.isNotEmpty
+                    ? trains[i].serviceType
+                    : 'Ýolagçy otly',
                 badgeLabel: trains[i].wagons.any((w) => w.available > 0)
                     ? 'Elýeterli'
                     : 'Satyldy',
@@ -916,9 +928,7 @@ class _TrainResultsSection extends StatelessWidget {
                   for (final wagon in trains[i].wagons)
                     _WagonClassItem(
                       wagonType: wagon.type,
-                      name: wagon.number.isNotEmpty
-                          ? '${wagon.type} · #${wagon.number}'
-                          : wagon.type,
+                      name: wagon.type,
                       seatsText: wagon.available > 0
                           ? '${wagon.available} orun'
                           : 'Satyldy',
@@ -932,9 +942,7 @@ class _TrainResultsSection extends StatelessWidget {
                               : 'Saýla'),
                       style: wagon.available <= 0 || wagon.href.isEmpty
                           ? _WagonRowStyle.soldOut
-                          : (wagon.type.toLowerCase().contains('kupe')
-                              ? _WagonRowStyle.highlighted
-                              : _WagonRowStyle.standard),
+                          : _WagonRowStyle.highlighted,
                       onTap: wagon.available > 0 && wagon.href.isNotEmpty
                           ? () => _openSeatSelection(
                                 context,
@@ -951,7 +959,7 @@ class _TrainResultsSection extends StatelessWidget {
   }
 }
 
-enum _WagonRowStyle { standard, highlighted, soldOut }
+enum _WagonRowStyle { highlighted, soldOut }
 
 class _WagonClassItem {
   const _WagonClassItem({
@@ -1029,27 +1037,29 @@ class _TrainResultCard extends StatelessWidget {
               Expanded(
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isCodePrimary
-                            ? palette.primary
-                            : palette.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(AppRadii.sm),
-                      ),
-                      child: Text(
-                        trainCode,
-                        style: AppTextStyles.monoMd(
+                    if (trainCode.isNotEmpty) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
                           color: isCodePrimary
-                              ? palette.onPrimary
-                              : palette.primary,
+                              ? palette.primary
+                              : palette.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(AppRadii.sm),
+                        ),
+                        child: Text(
+                          trainCode,
+                          style: AppTextStyles.monoMd(
+                            color: isCodePrimary
+                                ? palette.onPrimary
+                                : palette.primary,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
+                      const SizedBox(width: 8),
+                    ],
                     Flexible(
                       child: Text(
                         trainName,
@@ -1228,18 +1238,12 @@ class _WagonClassRow extends StatelessWidget {
     final isHighlighted = item.style == _WagonRowStyle.highlighted;
     final isSoldOut = item.style == _WagonRowStyle.soldOut;
 
-    final Color backgroundColor;
-    final Border border;
-    if (isHighlighted) {
-      backgroundColor = palette.highlightedWagonBg;
-      border = Border.all(color: AppColors.emerald, width: 2);
-    } else if (isSoldOut) {
-      backgroundColor = palette.surfaceContainerLow;
-      border = Border.all(color: palette.outlineVariant);
-    } else {
-      backgroundColor = palette.surfaceContainerLowest;
-      border = Border.all(color: palette.outlineVariant);
-    }
+    final backgroundColor = isHighlighted
+        ? palette.highlightedWagonBg
+        : palette.surfaceContainerLow;
+    final border = isHighlighted
+        ? Border.all(color: AppColors.emerald, width: 2)
+        : Border.all(color: palette.outlineVariant);
 
     return Material(
       color: backgroundColor,
@@ -1271,7 +1275,9 @@ class _WagonClassRow extends StatelessWidget {
                   color: isSoldOut
                       ? palette.onSurfaceVariant
                       : (isHighlighted
-                          ? AppColors.emeraldDeep
+                          ? (palette.isDark
+                              ? palette.secondary
+                              : AppColors.emeraldDeep)
                           : palette.primary),
                 ),
               ),
