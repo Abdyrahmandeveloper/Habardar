@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import '../core/stations.dart';
+
 Map<String, Object?> _asMap(Object? raw) {
   if (raw is Map<String, Object?>) return raw;
   if (raw is Map) {
@@ -639,6 +641,31 @@ final class CheckoutSeatsResponse {
   final String defaultEmail;
   final double basePrice;
   final String serviceType;
+}
+
+@immutable
+final class StationsResponse {
+  const StationsResponse({
+    required this.ok,
+    required this.source,
+    required this.stations,
+  });
+
+  factory StationsResponse.fromJson(Map<String, Object?> json) {
+    final rawList = _asList(json['stations']);
+    return StationsResponse(
+      ok: _asBool(json['ok'], true),
+      source: _asString(json['source'], 'cache'),
+      stations: rawList
+          .map((e) => StationOption.fromJson(_asMap(e)))
+          .where((s) => s.id.isNotEmpty)
+          .toList(growable: false),
+    );
+  }
+
+  final bool ok;
+  final String source;
+  final List<StationOption> stations;
 }
 
 @immutable

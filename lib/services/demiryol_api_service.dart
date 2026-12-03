@@ -61,6 +61,11 @@ abstract interface class DemiryolApiService {
     int limit = 50,
   });
 
+  @useResult
+  Future<Result<StationsResponse, ApiFailure>> fetchStations({
+    bool refresh = false,
+  });
+
   Future<void> signOut();
 
   void close();

@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:demiryol_apps/core/failure.dart';
 import 'package:demiryol_apps/core/result.dart';
+import 'package:demiryol_apps/core/stations.dart';
 import 'package:demiryol_apps/main.dart';
 import 'package:demiryol_apps/models/api_models.dart';
 import 'package:demiryol_apps/providers/service_providers.dart';
@@ -78,8 +79,22 @@ void main() {
       );
       expect(find.text('Bilet çykanda habar ber'), findsOneWidget);
 
+      // Tapping Nireden station selector opens searchable 142-station sheet.
+      await tester.tap(find.text('Aşgabat'));
+      await tester.pumpAndSettle();
+      expect(find.text('142 stansiýa'), findsOneWidget);
+      await tester.tap(find.text('Aşgabat').last);
+      await tester.pumpAndSettle();
+
       // ── Trains Tab ────────────────────────────────────────────────────────
       await tester.tap(find.text('Otlylar'));
+      await tester.pumpAndSettle();
+
+      // Tapping Nireden station selector on TrainsTab also opens station sheet.
+      await tester.tap(find.text('Aşgabat'));
+      await tester.pumpAndSettle();
+      expect(find.text('142 stansiýa'), findsOneWidget);
+      await tester.tap(find.text('Aşgabat').last);
       await tester.pumpAndSettle();
 
       expect(find.text('Otly gözle'), findsNWidgets(2));
@@ -512,6 +527,60 @@ void main() {
       expect(r5.left, lessThan(r6.left));
     },
   );
+
+  testWidgets(
+    'showStationPickerSheet prioritizes 5 main stations and filters all 142 stations via search',
+    (WidgetTester tester) async {
+      StationOption? picked;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppThemes.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    picked = await showStationPickerSheet(
+                      context,
+                      title: 'Ugraýan stansiýasy',
+                      selectedId: '17',
+                    );
+                  },
+                  child: const Text('Open Stations'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Stations'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('142 stansiýa'), findsOneWidget);
+      expect(find.text('Aşgabat'), findsOneWidget);
+      expect(find.text('Türkmenabat'), findsOneWidget);
+      expect(find.text('Mary'), findsOneWidget);
+      expect(find.text('Daşoguz'), findsOneWidget);
+      expect(find.text('Türkmenbaşy'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Serhetabat');
+      await tester.pumpAndSettle();
+
+      final serhetabatRow = find.descendant(
+        of: find.byType(ListView),
+        matching: find.text('Serhetabat'),
+      );
+      expect(find.text('1 / 142'), findsOneWidget);
+      expect(serhetabatRow, findsOneWidget);
+      expect(find.text('Mary'), findsNothing);
+
+      await tester.tap(serhetabatRow);
+      await tester.pumpAndSettle();
+      expect(picked?.id, '44');
+    },
+  );
 }
 
 final class _CustomCheckoutFakeApi implements DemiryolApiService {
@@ -583,6 +652,12 @@ final class _CustomCheckoutFakeApi implements DemiryolApiService {
     int limit = 50,
   }) =>
       _inner.fetchTickets(offset: offset, limit: limit);
+
+  @override
+  Future<Result<StationsResponse, ApiFailure>> fetchStations({
+    bool refresh = false,
+  }) =>
+      _inner.fetchStations(refresh: refresh);
 
   @override
   Future<void> signOut() => _inner.signOut();

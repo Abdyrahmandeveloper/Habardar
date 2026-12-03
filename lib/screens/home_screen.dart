@@ -467,99 +467,48 @@ class _TicketAlertCard extends StatelessWidget {
             style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: palette.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(AppRadii.md),
-              border: Border.all(color: palette.outlineVariant),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: onPickOrigin,
-                        child: Text(
-                          'Nireden:',
-                          style: AppTextStyles.bodySm(
-                            color: palette.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: TextField(
-                          controller: originController,
-                          readOnly: true,
-                          onTap: onPickOrigin,
-                          style: AppTextStyles.bodyMd(color: palette.onSurface),
-                          cursorColor: palette.primary,
-                          decoration: const InputDecoration(
-                            border: InputBorder.none,
-                            isDense: true,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+          Row(
+            children: [
+              Expanded(
+                child: _HomeStationPill(
+                  label: 'Nireden',
+                  icon: Icons.trip_origin,
+                  iconColor: palette.primary,
+                  controller: originController,
+                  onTap: onPickOrigin,
                 ),
-                const SizedBox(width: 8),
-                InkWell(
+              ),
+              const SizedBox(width: 8),
+              Material(
+                color: palette.surfaceContainerLowest,
+                shape: CircleBorder(
+                  side: BorderSide(color: palette.outlineVariant),
+                ),
+                child: InkWell(
                   onTap: onSwap,
-                  borderRadius: BorderRadius.circular(AppRadii.full),
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: palette.surfaceContainerLow,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
+                  customBorder: const CircleBorder(),
+                  child: SizedBox(
+                    width: 34,
+                    height: 34,
                     child: Icon(
-                      Icons.swap_horiz,
-                      size: 16,
-                      color: palette.onSurfaceVariant,
+                      Icons.swap_horiz_rounded,
+                      size: 18,
+                      color: palette.primary,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      GestureDetector(
-                        onTap: onPickDest,
-                        child: Text(
-                          'Nirä:',
-                          style: AppTextStyles.bodySm(
-                            color: palette.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: TextField(
-                          controller: destController,
-                          readOnly: true,
-                          onTap: onPickDest,
-                          textAlign: TextAlign.right,
-                          style: AppTextStyles.bodyMd(color: palette.onSurface),
-                          cursorColor: palette.primary,
-                          decoration: const InputDecoration(
-                            border: InputBorder.none,
-                            isDense: true,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _HomeStationPill(
+                  label: 'Nirä',
+                  icon: Icons.location_on_outlined,
+                  iconColor: palette.secondary,
+                  controller: destController,
+                  onTap: onPickDest,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Row(
@@ -643,6 +592,79 @@ class _TicketAlertCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HomeStationPill extends StatelessWidget {
+  const _HomeStationPill({
+    required this.label,
+    required this.icon,
+    required this.iconColor,
+    required this.controller,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color iconColor;
+  final TextEditingController controller;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Material(
+      color: palette.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: palette.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 12, color: iconColor),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.labelSm(
+                        color: palette.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 16,
+                    color: palette.onSurfaceVariant,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (context, value, _) => Text(
+                  value.text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.titleMd(color: palette.onSurface),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

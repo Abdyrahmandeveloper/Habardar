@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:demiryol_apps/core/failure.dart';
 import 'package:demiryol_apps/core/result.dart';
+import 'package:demiryol_apps/core/stations.dart';
 import 'package:demiryol_apps/models/api_models.dart';
 import 'package:demiryol_apps/services/demiryol_api_service.dart';
 
@@ -297,6 +298,19 @@ final class FakeDemiryolApiService implements DemiryolApiService {
         ok: true,
         total: _tickets.length,
         tickets: List.unmodifiable(_tickets),
+      ),
+    );
+  }
+
+  @override
+  Future<Result<StationsResponse, ApiFailure>> fetchStations({
+    bool refresh = false,
+  }) async {
+    return Ok(
+      StationsResponse(
+        ok: true,
+        source: refresh ? 'live' : 'cache',
+        stations: activeStations,
       ),
     );
   }

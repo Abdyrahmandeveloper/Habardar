@@ -745,3 +745,68 @@ final class ApiFailureException implements Exception {
   @override
   String toString() => message;
 }
+
+@immutable
+final class StationsState {
+  const StationsState({
+    required this.stations,
+    this.isRefreshing = false,
+    this.source = 'cache',
+  });
+
+  final List<StationOption> stations;
+  final bool isRefreshing;
+  final String source;
+
+  StationsState copyWith({
+    List<StationOption>? stations,
+    bool? isRefreshing,
+    String? source,
+  }) {
+    return StationsState(
+      stations: stations ?? this.stations,
+      isRefreshing: isRefreshing ?? this.isRefreshing,
+      source: source ?? this.source,
+    );
+  }
+}
+
+final stationsNotifierProvider =
+    NotifierProvider<StationsNotifier, StationsState>(StationsNotifier.new);
+
+class StationsNotifier extends Notifier<StationsState> {
+  bool _disposed = false;
+
+  @override
+  StationsState build() {
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
+    Future.microtask(() => loadStations(refresh: false));
+    return StationsState(stations: activeStations);
+  }
+
+  Future<void> loadStations({bool refresh = false}) async {
+    if (_disposed) return;
+    if (refresh) {
+      state = state.copyWith(isRefreshing: true);
+    }
+    final api = ref.read(demiryolApiServiceProvider);
+    final result = await api.fetchStations(refresh: refresh);
+    if (_disposed) return;
+    switch (result) {
+      case Ok(:final value):
+        if (value.stations.isNotEmpty) {
+          updateActiveStations(value.stations);
+          state = StationsState(
+            stations: activeStations,
+            isRefreshing: false,
+            source: value.source,
+          );
+        } else {
+          state = state.copyWith(isRefreshing: false);
+        }
+      case Err():
+        state = state.copyWith(isRefreshing: false);
+    }
+  }
+}

@@ -221,6 +221,17 @@ final class LiveDemiryolApiService implements DemiryolApiService {
     );
   }
 
+  @override
+  Future<Result<StationsResponse, ApiFailure>> fetchStations({
+    bool refresh = false,
+  }) async {
+    return _getJson(
+      '/api/stations',
+      queryParameters: refresh ? const {'refresh': true} : null,
+      parser: StationsResponse.fromJson,
+    );
+  }
+
   Future<Result<T, ApiFailure>> _getJson<T>(
     String path, {
     Map<String, Object?>? queryParameters,

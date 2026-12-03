@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/stations.dart';
+import '../providers/app_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/liquid_glass.dart';
 
@@ -271,92 +274,368 @@ class _TopGlassAlertOverlayState extends State<_TopGlassAlertOverlay>
   }
 }
 
-/// Opens a modal bottom sheet allowing the user to pick one of the 5 official stations.
+/// Opens a searchable modal bottom sheet listing all supported stations,
+/// keeping priority hubs at the top followed alphabetically by all others.
 Future<StationOption?> showStationPickerSheet(
   BuildContext context, {
   required String title,
   required String selectedId,
 }) {
-  final palette = context.palette;
   return showModalBottomSheet<StationOption>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (sheetContext) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-        child: GlassContainer(
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-          backgroundColor: palette.glassPanelBg,
-          borderColor: palette.glassPanelBorder,
-          blurSigma: 24,
-          boxShadow: [
-            BoxShadow(
-              color: palette.cardShadowColor,
-              blurRadius: 24,
-              offset: const Offset(0, 8),
-            ),
-          ],
-          padding: const EdgeInsets.all(16),
-          child: SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    builder: (sheetContext) => _StationPickerSheet(
+      title: title,
+      selectedId: selectedId,
+    ),
+  );
+}
+
+class _StationPickerSheet extends StatefulWidget {
+  const _StationPickerSheet({
+    required this.title,
+    required this.selectedId,
+  });
+
+  final String title;
+  final String selectedId;
+
+  @override
+  State<_StationPickerSheet> createState() => _StationPickerSheetState();
+}
+
+class _StationPickerSheetState extends State<_StationPickerSheet> {
+  final TextEditingController _searchController = TextEditingController();
+  ProviderContainer? _container;
+  ProviderSubscription<StationsState>? _subscription;
+  late StationsState _stationsState;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _stationsState = StationsState(stations: activeStations);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_subscription != null) return;
+    ProviderContainer? found;
+    try {
+      found = ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      found = null;
+    }
+    if (found != null) {
+      _container = found;
+      _subscription = found.listen<StationsState>(
+        stationsNotifierProvider,
+        (_, next) {
+          if (mounted) {
+            setState(() => _stationsState = next);
+          }
+        },
+        fireImmediately: true,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.close();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final allStations = _stationsState.stations;
+    final filtered = allStations
+        .where((s) => stationMatchesQuery(s, _query))
+        .toList(growable: false);
+    final listHeight = math.min(440.0, screenHeight * 0.56);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 0, 12, 16 + viewInsetsBottom),
+      child: GlassContainer(
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        backgroundColor: palette.glassPanelBg,
+        borderColor: palette.glassPanelBorder,
+        blurSigma: 24,
+        boxShadow: [
+          BoxShadow(
+            color: palette.cardShadowColor,
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+        padding: const EdgeInsets.all(16),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                Text(
-                  title,
-                  style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
-                ),
-                const SizedBox(height: 12),
-                for (final station in officialStations)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Material(
-                      color: station.id == selectedId
-                          ? palette.secondaryContainer
-                          : palette.surfaceContainerLowest,
-                      borderRadius: BorderRadius.circular(AppRadii.md),
-                      child: InkWell(
-                        onTap: () => Navigator.of(sheetContext).pop(station),
-                        borderRadius: BorderRadius.circular(AppRadii.md),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                station.name,
-                                style: AppTextStyles.titleMd(
-                                  color: station.id == selectedId
-                                      ? palette.onSecondaryContainer
-                                      : palette.onSurface,
-                                ),
-                              ),
-                              Text(
-                                '#${station.id}',
-                                style: AppTextStyles.monoSm(
-                                  color: palette.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: AppTextStyles.headlineTitleMd(
+                        color: palette.onSurface,
                       ),
                     ),
                   ),
-              ],
-            ),
-            ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(AppRadii.full),
+                    ),
+                    child: Text(
+                      _query.trim().isEmpty
+                          ? '${allStations.length} stansiýa'
+                          : '${filtered.length} / ${allStations.length}',
+                      style: AppTextStyles.labelSm(
+                        color: palette.onSurfaceVariant,
+                        tabular: true,
+                      ),
+                    ),
+                  ),
+                  if (_container != null) ...[
+                    const SizedBox(width: 6),
+                    IconButton(
+                      onPressed: _stationsState.isRefreshing
+                          ? null
+                          : () => unawaited(
+                                _container!
+                                    .read(stationsNotifierProvider.notifier)
+                                    .loadStations(refresh: true),
+                              ),
+                      tooltip: 'Stansiýalary täzele',
+                      visualDensity: VisualDensity.compact,
+                      icon: _stationsState.isRefreshing
+                          ? SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: palette.primary,
+                              ),
+                            )
+                          : Icon(
+                              Icons.refresh_rounded,
+                              size: 20,
+                              color: palette.primary,
+                            ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _query = value),
+                style: AppTextStyles.bodyMd(color: palette.onSurface),
+                cursorColor: palette.primary,
+                decoration: InputDecoration(
+                  hintText: 'Stansiýa gözle (ady ýa-da kody)...',
+                  hintStyle: AppTextStyles.bodySm(
+                    color: palette.onSurfaceVariant,
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    size: 18,
+                    color: palette.onSurfaceVariant,
+                  ),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: palette.onSurfaceVariant,
+                          ),
+                        ),
+                  filled: true,
+                  fillColor: palette.surfaceContainerLowest,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    borderSide: BorderSide(color: palette.outlineVariant),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    borderSide: BorderSide(color: palette.outlineVariant),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    borderSide: BorderSide(color: palette.primary, width: 1.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: listHeight,
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.train_outlined,
+                              size: 36,
+                              color: palette.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Stansiýa tapylmady',
+                              style: AppTextStyles.bodyMd(
+                                color: palette.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          final station = filtered[index];
+                          final isSelected = station.id == widget.selectedId;
+                          final isPriority = isPriorityStationId(station.id);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Material(
+                              color: isSelected
+                                  ? palette.secondaryContainer
+                                  : palette.surfaceContainerLowest,
+                              borderRadius: BorderRadius.circular(AppRadii.md),
+                              child: InkWell(
+                                onTap: () => Navigator.of(context).pop(station),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadii.md),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 11,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    station.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style:
+                                                        AppTextStyles.titleMd(
+                                                      color: isSelected
+                                                          ? palette
+                                                              .onSecondaryContainer
+                                                          : palette.onSurface,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (isPriority) ...[
+                                                  const SizedBox(width: 8),
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 7,
+                                                      vertical: 2,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: isSelected
+                                                          ? (palette.isDark
+                                                              ? Colors.white
+                                                                  .withValues(
+                                                                    alpha: 0.14,
+                                                                  )
+                                                              : Colors.black
+                                                                  .withValues(
+                                                                    alpha: 0.08,
+                                                                  ))
+                                                          : palette
+                                                              .secondaryContainer,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        AppRadii.full,
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      'Esasy',
+                                                      style: AppTextStyles
+                                                          .labelSm(
+                                                        color: palette
+                                                            .onSecondaryContainer,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                            if (station.titleEn.isNotEmpty &&
+                                                station.titleEn !=
+                                                    station.name) ...[
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                station.titleEn,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppTextStyles.bodySm(
+                                                  color:
+                                                      palette.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        station.id,
+                                        style: AppTextStyles.monoSm(
+                                          color: palette.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 /// Returns the distinct icon for each wagon class (`Plackart`, `Kupe`, `VIP/SV`, or all).

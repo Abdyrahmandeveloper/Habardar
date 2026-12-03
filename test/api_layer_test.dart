@@ -33,14 +33,55 @@ void main() {
     });
 
     test('resolveStationId maps all official station IDs and names', () {
+      expect(officialStations.length, 142);
       expect(resolveStationId('17'), '17');
       expect(resolveStationId('Aşgabat'), '17');
       expect(resolveStationId('asgabat'), '17');
       expect(resolveStationId('Türkmenabat'), '49');
-      expect(resolveStationId('Mary'), '1');
-      expect(resolveStationId('Daşoguz'), '2');
-      expect(resolveStationId('Türkmenbaşy'), '3');
+      expect(resolveStationId('Mary'), '32');
+      expect(resolveStationId('Daşoguz'), '27');
+      expect(resolveStationId('Türkmenbaşy'), '4');
+      expect(resolveStationId('Tejen'), '29');
       expect(resolveStationId('unknown'), isNull);
+    });
+
+    test('activeStations places 5 priority stations first followed alphabetically', () {
+      final stations = sortStationsWithPriority(officialStations);
+      expect(stations.length, 142);
+      expect(
+        stations.take(5).map((s) => s.id).toList(),
+        ['17', '49', '32', '27', '4'],
+      );
+      final remaining = stations.skip(5).toList();
+      for (var i = 0; i < remaining.length - 1; i++) {
+        final a = foldTurkmen(remaining[i].name.toLowerCase());
+        final b = foldTurkmen(remaining[i + 1].name.toLowerCase());
+        expect(a.compareTo(b), lessThanOrEqualTo(0));
+      }
+      expect(
+        stationMatchesQuery(
+          const StationOption(
+            id: '32',
+            name: 'Mary',
+            titleRu: 'Мары',
+            titleEn: 'Mary',
+          ),
+          '32',
+        ),
+        isTrue,
+      );
+      expect(
+        stationMatchesQuery(
+          const StationOption(
+            id: '17',
+            name: 'Aşgabat',
+            titleRu: 'Ашхабад',
+            titleEn: 'Ashgabat',
+          ),
+          'ashgabat',
+        ),
+        isTrue,
+      );
     });
 
     test('formatApiDate formats YYYY-MM-DD', () {
@@ -290,6 +331,73 @@ void main() {
       final session = container.read(sessionNotifierProvider);
       expect(session.status, SessionStatus.unauthenticated);
       expect(session.noticeMessage, 'Session expired');
+    });
+
+    test('fetchStations requests GET /api/stations and ?refresh=true', () async {
+      String? recordedPath;
+      Map<String, dynamic>? recordedQuery;
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost:8000'));
+      dio.httpClientAdapter = _FakeDioAdapter((options) async {
+        recordedPath = options.path;
+        recordedQuery = options.queryParameters;
+        return ResponseBody.fromString(
+          jsonEncode({
+            'ok': true,
+            'source': 'live',
+            'stations': [
+              {
+                'id': '4',
+                'title': 'Türkmenbaşy',
+                'title_ru': 'Туркменбашы',
+                'title_en': 'Turkmenbashy',
+              },
+              {
+                'id': '17',
+                'title': 'Aşgabat',
+                'title_ru': 'Ашхабад',
+                'title_en': 'Ashgabat',
+              },
+              {
+                'id': '27',
+                'title': 'Daşoguz',
+                'title_ru': 'Дашогуз',
+                'title_en': 'Dashoguz',
+              },
+              {
+                'id': '32',
+                'title': 'Mary',
+                'title_ru': 'Мары',
+                'title_en': 'Mary',
+              },
+              {
+                'id': '49',
+                'title': 'Türkmenabat',
+                'title_ru': 'Туркменабад',
+                'title_en': 'Turkmenabat',
+              },
+            ],
+          }),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      });
+
+      final service = LiveDemiryolApiService(
+        baseUrl: 'http://localhost:8000',
+        dio: dio,
+      );
+      addTearDown(service.close);
+
+      final res = await service.fetchStations(refresh: true);
+      expect(res, isA<Ok<StationsResponse, ApiFailure>>());
+      final val = (res as Ok<StationsResponse, ApiFailure>).value;
+      expect(recordedPath, '/api/stations');
+      expect(recordedQuery?['refresh'], isTrue);
+      expect(val.ok, isTrue);
+      expect(val.source, 'live');
+      expect(val.stations.length, 5);
     });
   });
 
@@ -951,6 +1059,44 @@ void main() {
       expect(eventVal.audioAlert, isFalse);
       expect(eventVal.trains, isEmpty);
       await service.stopMonitor();
+    });
+
+    test('fetchStations returns 142 cached stations and parses live railway.gov.tm stations on refresh', () async {
+      final cookieJar = CookieJar();
+      final vault = MemoryRailwayVault();
+      final dio = Dio(BaseOptions(baseUrl: RailwayEndpoints.baseUrl));
+      dio.httpClientAdapter = _FakeDioAdapter((_) async {
+        return ResponseBody.fromString(
+          r'<script>self.__next_f.push([1,"{\"stations\":[{\"id\":32,\"title_tm\":\"Mary\",\"title_ru\":\"Мары\",\"title_en\":\"Mary\"},{\"id\":17,\"title_tm\":\"Aşgabat\",\"title_ru\":\"Ашхабад\",\"title_en\":\"Ashgabat\"}]}"])</script>',
+          200,
+        );
+      });
+
+      final service = DirectRailwayApiService(
+        cookieJar: cookieJar,
+        vault: vault,
+        dio: dio,
+      );
+      addTearDown(service.close);
+      addTearDown(() => updateActiveStations(officialStations));
+
+      final cachedRes = await service.fetchStations();
+      final cachedVal = (cachedRes as Ok<StationsResponse, ApiFailure>).value;
+      expect(cachedVal.source, 'cache');
+      expect(cachedVal.stations.length, 142);
+      expect(cachedVal.stations.take(5).map((s) => s.id).toList(), [
+        '17',
+        '49',
+        '32',
+        '27',
+        '4',
+      ]);
+
+      final liveRes = await service.fetchStations(refresh: true);
+      final liveVal = (liveRes as Ok<StationsResponse, ApiFailure>).value;
+      expect(liveVal.source, 'live');
+      expect(liveVal.stations.map((s) => s.id).toList(), ['17', '32']);
+      expect(stationNameForId('32'), 'Mary');
     });
   });
 }

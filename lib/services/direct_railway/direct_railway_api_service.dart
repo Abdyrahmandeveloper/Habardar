@@ -688,6 +688,76 @@ final class DirectRailwayApiService implements DemiryolApiService {
     );
   }
 
+  static final RegExp _stationsJsonPattern = RegExp(
+    r'"stations":(\[\{"id":.*?\}\])',
+    dotAll: true,
+  );
+  List<StationOption>? _cachedStations;
+
+  @override
+  Future<Result<StationsResponse, ApiFailure>> fetchStations({
+    bool refresh = false,
+  }) async {
+    if (!refresh) {
+      final cached = _cachedStations ?? activeStations;
+      return Ok(
+        StationsResponse(
+          ok: true,
+          source: 'cache',
+          stations: sortStationsWithPriority(cached),
+        ),
+      );
+    }
+
+    try {
+      final response = await _dio.get<String>(
+        '/',
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: const {'Accept': 'text/html,application/xhtml+xml'},
+        ),
+      );
+      final body = response.data ?? '';
+      final unescaped = body.replaceAll(r'\"', '"');
+      final match = _stationsJsonPattern.firstMatch(unescaped);
+      if (match != null) {
+        final decoded = jsonDecode(match.group(1)!);
+        if (decoded is List) {
+          final parsed = decoded
+              .whereType<Map<Object?, Object?>>()
+              .map(
+                (item) => StationOption.fromJson(
+                  item.map((k, v) => MapEntry(k.toString(), v)),
+                ),
+              )
+              .where((s) => s.id.isNotEmpty)
+              .toList(growable: false);
+          if (parsed.isNotEmpty) {
+            updateActiveStations(parsed);
+            _cachedStations = activeStations;
+            return Ok(
+              StationsResponse(
+                ok: true,
+                source: 'live',
+                stations: activeStations,
+              ),
+            );
+          }
+        }
+      }
+    } catch (e, st) {
+      debugPrint('DirectRailwayApiService.fetchStations refresh failed: $e\n$st');
+    }
+
+    return Ok(
+      StationsResponse(
+        ok: true,
+        source: 'cache_fallback',
+        stations: _cachedStations ?? activeStations,
+      ),
+    );
+  }
+
   @override
   Future<void> signOut() => _invalidateLocalSession();
 

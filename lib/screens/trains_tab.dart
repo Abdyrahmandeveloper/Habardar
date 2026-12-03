@@ -29,11 +29,7 @@ class _TrainsTabState extends ConsumerState<TrainsTab> {
   late final TextEditingController _originController;
   late final TextEditingController _destController;
   late final TextEditingController _dateController;
-  late final FocusNode _originFocusNode;
-  late final FocusNode _destFocusNode;
 
-  bool _isOriginFocused = false;
-  bool _isDestFocused = false;
   bool _isTodaySelected = true;
   bool _hasSearched = false;
   int _passengers = 1;
@@ -65,19 +61,6 @@ class _TrainsTabState extends ConsumerState<TrainsTab> {
     _dateController = TextEditingController(
       text: formatDisplayDateShort(_apiDate),
     );
-
-    _originFocusNode = FocusNode()
-      ..addListener(() {
-        if (mounted && _isOriginFocused != _originFocusNode.hasFocus) {
-          setState(() => _isOriginFocused = _originFocusNode.hasFocus);
-        }
-      });
-    _destFocusNode = FocusNode()
-      ..addListener(() {
-        if (mounted && _isDestFocused != _destFocusNode.hasFocus) {
-          setState(() => _isDestFocused = _destFocusNode.hasFocus);
-        }
-      });
   }
 
   @override
@@ -85,8 +68,6 @@ class _TrainsTabState extends ConsumerState<TrainsTab> {
     _originController.dispose();
     _destController.dispose();
     _dateController.dispose();
-    _originFocusNode.dispose();
-    _destFocusNode.dispose();
     super.dispose();
   }
 
@@ -241,10 +222,6 @@ class _TrainsTabState extends ConsumerState<TrainsTab> {
             originController: _originController,
             destController: _destController,
             dateController: _dateController,
-            originFocusNode: _originFocusNode,
-            destFocusNode: _destFocusNode,
-            isOriginFocused: _isOriginFocused,
-            isDestFocused: _isDestFocused,
             isTodaySelected: _isTodaySelected,
             isSearching: monitor.isMutating,
             passengersLabel: _passengersLabel,
@@ -369,10 +346,6 @@ class _TrainSearchCard extends StatelessWidget {
     required this.originController,
     required this.destController,
     required this.dateController,
-    required this.originFocusNode,
-    required this.destFocusNode,
-    required this.isOriginFocused,
-    required this.isDestFocused,
     required this.isTodaySelected,
     required this.isSearching,
     required this.passengersLabel,
@@ -390,10 +363,6 @@ class _TrainSearchCard extends StatelessWidget {
   final TextEditingController originController;
   final TextEditingController destController;
   final TextEditingController dateController;
-  final FocusNode originFocusNode;
-  final FocusNode destFocusNode;
-  final bool isOriginFocused;
-  final bool isDestFocused;
   final bool isTodaySelected;
   final bool isSearching;
   final String passengersLabel;
@@ -438,10 +407,8 @@ class _TrainSearchCard extends StatelessWidget {
                   _StationField(
                     label: 'Nireden',
                     icon: Icons.trip_origin,
-                    iconColor: palette.onSurfaceVariant,
+                    iconColor: palette.primary,
                     controller: originController,
-                    focusNode: originFocusNode,
-                    isFocused: isOriginFocused,
                     onPickTap: onPickOrigin,
                   ),
                   const SizedBox(height: 10),
@@ -450,8 +417,6 @@ class _TrainSearchCard extends StatelessWidget {
                     icon: Icons.location_on_outlined,
                     iconColor: palette.secondary,
                     controller: destController,
-                    focusNode: destFocusNode,
-                    isFocused: isDestFocused,
                     onPickTap: onPickDest,
                   ),
                 ],
@@ -649,8 +614,6 @@ class _StationField extends StatelessWidget {
     required this.icon,
     required this.iconColor,
     required this.controller,
-    required this.focusNode,
-    required this.isFocused,
     required this.onPickTap,
   });
 
@@ -658,8 +621,6 @@ class _StationField extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
   final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool isFocused;
   final VoidCallback onPickTap;
 
   @override
@@ -674,48 +635,50 @@ class _StationField extends StatelessWidget {
           style: AppTextStyles.labelSm(color: palette.onSurfaceVariant),
         ),
         const SizedBox(height: 4),
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
-          decoration: BoxDecoration(
-            color: palette.surfaceContainerLow,
+        Material(
+          color: palette.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          child: InkWell(
+            onTap: onPickTap,
             borderRadius: BorderRadius.circular(AppRadii.md),
-            border: Border.all(
-              color: isFocused ? palette.primary : palette.outlineVariant,
-            ),
-            boxShadow: isFocused
-                ? [
-                    BoxShadow(
-                      color: palette.primary,
-                      spreadRadius: 2,
-                      blurRadius: 0,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 10, 52, 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                border: Border.all(color: palette.outlineVariant),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: palette.secondaryContainer.withValues(alpha: 0.75),
+                      borderRadius: BorderRadius.circular(AppRadii.sm),
                     ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            children: [
-              GestureDetector(
-                onTap: onPickTap,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 12, right: 8),
-                  child: Icon(icon, size: 16, color: iconColor),
-                ),
-              ),
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  style: AppTextStyles.titleMd(color: palette.onSurface),
-                  cursorColor: palette.primary,
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.fromLTRB(0, 10, 48, 10),
+                    alignment: Alignment.center,
+                    child: Icon(icon, size: 15, color: iconColor),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: controller,
+                      builder: (context, value, _) => Text(
+                        value.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.titleMd(color: palette.onSurface),
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: palette.onSurfaceVariant,
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ],
