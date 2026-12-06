@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
+import '../core/app_localizations.dart';
 import '../core/stations.dart';
 import '../models/api_models.dart';
 import '../providers/app_providers.dart';
@@ -22,6 +24,7 @@ class TicketsTab extends ConsumerWidget {
     final topBarHeight = topInset + 56.0;
 
     final ticketsAsync = ref.watch(ticketsNotifierProvider);
+    final l10n = context.l10n;
 
     return RefreshIndicator(
       color: palette.primary,
@@ -44,13 +47,13 @@ class TicketsTab extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Biletlerim',
+                      l10n.t('tickets_title'),
                       style: AppTextStyles.headlineLgMobile(
                         color: palette.onSurface,
                       ),
                     ),
                     Text(
-                      'Satyn alnan we bronlanan petekler',
+                      l10n.t('tickets_subtitle'),
                       style: AppTextStyles.bodySm(
                         color: palette.onSurfaceVariant,
                       ),
@@ -90,7 +93,7 @@ class TicketsTab extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
-                      'Jemi ${response.total} bilet',
+                      l10n.t('tickets_total', params: {'count': response.total}),
                       style: AppTextStyles.labelMd(
                         color: palette.onSurfaceVariant,
                       ).copyWith(
@@ -190,7 +193,7 @@ class _TicketsEmptyCard extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            'Heniz bilet ýok',
+            context.l10n.t('tickets_empty_title'),
             textAlign: TextAlign.center,
             style: AppTextStyles.headlineTitleMd(
               color: palette.onSurface,
@@ -198,7 +201,7 @@ class _TicketsEmptyCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Satyn alnan ýa-da töleg edilen biletler şu ýerde görkeziler.',
+            context.l10n.t('tickets_empty_body'),
             textAlign: TextAlign.center,
             style: AppTextStyles.bodySm(color: palette.onSurfaceVariant),
           ),
@@ -216,9 +219,12 @@ class _TicketCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final statusStyle = _statusBadgeStyle(ticket.status, palette);
+    final l10n = context.l10n;
+    final statusStyle = _statusBadgeStyle(ticket.status, palette, l10n);
 
-    return GlassContainer(
+    return GestureDetector(
+      onTap: () => _showTicketQr(context, ticket),
+      child: GlassContainer(
       borderRadius: BorderRadius.circular(AppRadii.lg),
       backgroundColor: palette.glassPanelBg,
       borderColor: palette.glassPanelBorder,
@@ -381,41 +387,104 @@ class _TicketCard extends StatelessWidget {
           ),
         ],
       ),
+      ),
+    );
+  }
+
+  void _showTicketQr(BuildContext context, TicketItem ticket) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final data = ticket.bookingNumber.isNotEmpty
+        ? ticket.bookingNumber
+        : 'DEMIRYOL-${ticket.id}';
+    final isPending =
+        ticket.status.isEmpty || ticket.status.toLowerCase() == 'pending';
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Container(
+        margin: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          border: Border.all(color: palette.glassPanelBorder),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.t('ticket_qr_title'),
+              style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
+            ),
+            const SizedBox(height: 12),
+            QrImageView(
+              data: data,
+              version: QrVersions.auto,
+              size: 220,
+              backgroundColor: Colors.white,
+              padding: const EdgeInsets.all(10),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              data,
+              style: AppTextStyles.monoMd(color: palette.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              isPending
+                  ? l10n.t('ticket_qr_pending_hint')
+                  : l10n.t('ticket_qr_hint'),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodySm(
+                color: isPending ? palette.error : palette.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => Navigator.of(sheetContext).pop(),
+              child: Text(l10n.t('common_close')),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   ({String label, Color bg, Color fg}) _statusBadgeStyle(
     String rawStatus,
     AppPalette palette,
+    AppLocalizations l10n,
   ) {
     switch (rawStatus.toLowerCase()) {
       case 'paid':
         return (
-          label: 'Tölendi',
+          label: l10n.t('ticket_status_paid'),
           bg: palette.secondaryContainer,
           fg: palette.onSecondaryContainer,
         );
       case 'confirmed':
         return (
-          label: 'Tassyklanan',
+          label: l10n.t('ticket_status_confirmed'),
           bg: palette.secondaryContainer,
           fg: palette.onSecondaryContainer,
         );
       case 'cancelled':
         return (
-          label: 'Ýatyryldy',
+          label: l10n.t('ticket_status_cancelled'),
           bg: palette.error.withValues(alpha: 0.14),
           fg: palette.error,
         );
       case 'pending':
         return (
-          label: 'Garaşylýar',
+          label: l10n.t('ticket_status_pending'),
           bg: palette.surfaceContainerLow,
           fg: palette.onSurfaceVariant,
         );
       default:
         return (
-          label: rawStatus.isEmpty ? 'Garaşylýar' : rawStatus,
+          label: rawStatus.isEmpty ? l10n.t('ticket_status_pending') : rawStatus,
           bg: palette.surfaceContainerLow,
           fg: palette.onSurfaceVariant,
         );

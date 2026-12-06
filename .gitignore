@@ -43,3 +43,30 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# --- Secrets & local data (never commit) -------------------------------------
+*.pem
+*.p12
+*.jks
+*.keystore
+key.properties
+/android/key.properties
+android/key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+.env
+.env.*
+!.env.example
+.dev.vars
+*.har
+*.rsc
+id_rsa*
+id_ed25519*
+ssh-agent*
+eval *
+
+# Captured railway.gov.tm sessions, cookies and passenger data
+railway/
+**/session.json
+**/passengers.json
+**/cookies.json

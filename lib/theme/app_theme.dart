@@ -285,28 +285,6 @@ extension AppPaletteBuildContext on BuildContext {
       Theme.of(this).extension<AppPalette>() ?? AppPalette.light;
 }
 
-/// Inherited controller allowing runtime toggling between light and dark themes.
-class ThemeController extends InheritedNotifier<ValueNotifier<ThemeMode>> {
-  const ThemeController({
-    super.key,
-    required ValueNotifier<ThemeMode> notifier,
-    required super.child,
-  }) : super(notifier: notifier);
-
-  static ValueNotifier<ThemeMode>? maybeOf(BuildContext context) {
-    return context
-        .dependOnInheritedWidgetOfExactType<ThemeController>()
-        ?.notifier;
-  }
-
-  static void toggle(BuildContext context) {
-    final notifier = maybeOf(context);
-    if (notifier == null) return;
-    final isCurrentlyDark = Theme.of(context).brightness == Brightness.dark;
-    notifier.value = isCurrentlyDark ? ThemeMode.light : ThemeMode.dark;
-  }
-}
-
 abstract final class AppThemes {
   static ThemeData light() => ThemeData(
     useMaterial3: true,

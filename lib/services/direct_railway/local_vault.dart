@@ -17,6 +17,12 @@ abstract interface class RailwayVault {
   Future<void> writeTickets(List<TicketItem> tickets);
 
   Future<void> clearSessionPhone();
+
+  /// Removes one saved passenger identified by [stableKey].
+  Future<void> deletePassenger(String stableKey);
+
+  /// Erases every value this vault holds (used by "delete my data").
+  Future<void> clearAll();
 }
 
 /// Live implementation backed by [FlutterSecureStorage].
@@ -55,6 +61,27 @@ final class SecureRailwayVault implements RailwayVault {
       await _storage.delete(key: _phoneKey);
     } on Object catch (e) {
       debugPrint('SecureRailwayVault.clearSessionPhone failed: $e');
+    }
+  }
+
+  @override
+  Future<void> deletePassenger(String stableKey) async {
+    final current = await readPassengers();
+    final next = [
+      for (final passenger in current)
+        if (passenger.stableKey != stableKey) passenger,
+    ];
+    await writePassengers(next);
+  }
+
+  @override
+  Future<void> clearAll() async {
+    for (final key in [_phoneKey, _passengersKey, _ticketsKey]) {
+      try {
+        await _storage.delete(key: key);
+      } on Object catch (e) {
+        debugPrint('SecureRailwayVault.clearAll($key) failed: $e');
+      }
     }
   }
 
@@ -146,6 +173,19 @@ final class MemoryRailwayVault implements RailwayVault {
 
   @override
   Future<void> clearSessionPhone() async => _phone = null;
+
+  @override
+  Future<void> deletePassenger(String stableKey) async => _passengers = [
+        for (final passenger in _passengers)
+          if (passenger.stableKey != stableKey) passenger,
+      ];
+
+  @override
+  Future<void> clearAll() async {
+    _phone = null;
+    _passengers = const [];
+    _tickets = const [];
+  }
 
   @override
   Future<List<PassengerProfile>> readPassengers() async => _passengers;

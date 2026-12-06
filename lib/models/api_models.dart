@@ -668,6 +668,54 @@ final class StationsResponse {
   final List<StationOption> stations;
 }
 
+/// One seat inside a multi-passenger booking request. The railway checkout
+/// books a single `seat_id` per request, so a party of N passengers becomes N
+/// seat assignments that are submitted together.
+@immutable
+final class BookingSeat {
+  const BookingSeat({
+    required this.seatId,
+    required this.trainWagonId,
+    required this.wagonTypeId,
+    this.passengerName = '',
+    this.wagonNumber = '',
+    this.seatLabel = '',
+  });
+
+  factory BookingSeat.fromJson(Map<String, Object?> json) {
+    return BookingSeat(
+      seatId: _asInt(json['seat_id']),
+      trainWagonId: _asInt(json['train_wagon_id']),
+      wagonTypeId: _asInt(json['wagon_type_id']),
+      passengerName: _asString(json['passenger_name']),
+      wagonNumber: _asString(json['wagon_number']),
+      seatLabel: _asString(json['seat_label']),
+    );
+  }
+
+  final int seatId;
+  final int trainWagonId;
+  final int wagonTypeId;
+  final String passengerName;
+  final String wagonNumber;
+  final String seatLabel;
+
+  String get displayLabel {
+    final wagon = wagonNumber.isEmpty ? '' : 'W${wagonNumber.padLeft(2, '0')} ';
+    final seat = seatLabel.isEmpty ? '$seatId' : seatLabel.padLeft(2, '0');
+    return '$wagon$seat'.trim();
+  }
+
+  Map<String, Object?> toJson() => {
+        'seat_id': seatId,
+        'train_wagon_id': trainWagonId,
+        'wagon_type_id': wagonTypeId,
+        'passenger_name': passengerName,
+        'wagon_number': wagonNumber,
+        'seat_label': seatLabel,
+      };
+}
+
 @immutable
 final class BookTicketRequest {
   const BookTicketRequest({
@@ -683,11 +731,14 @@ final class BookTicketRequest {
     required this.hasMediaWifi,
     required this.hasHygienicSupplies,
     this.ticketPrice = 0,
+    this.seats = const [],
   });
 
   final String checkoutHref;
   final int tripId;
   final int journeyId;
+
+  /// Primary seat — always the first seat of [effectiveSeats].
   final int seatId;
   final int trainWagonId;
   final int wagonTypeId;
@@ -697,6 +748,18 @@ final class BookTicketRequest {
   final bool hasMediaWifi;
   final bool hasHygienicSupplies;
   final double ticketPrice;
+
+  /// Every seat in the booking. Empty means single-seat legacy behaviour.
+  final List<BookingSeat> seats;
+
+  /// All seats that must be reserved, including the primary seat when
+  /// [seats] is empty.
+  List<BookingSeat> get effectiveSeats {
+    if (seats.isNotEmpty) return seats;
+    return [
+      BookingSeat(seatId: seatId, trainWagonId: trainWagonId, wagonTypeId: wagonTypeId),
+    ];
+  }
 
   Map<String, Object?> toJson() => {
         'checkout_href': checkoutHref,
@@ -710,6 +773,7 @@ final class BookTicketRequest {
         'bedding_type': beddingType,
         'has_media_wifi': hasMediaWifi,
         'has_hygienic_supplies': hasHygienicSupplies,
+        'seats': [for (final seat in effectiveSeats) seat.toJson()],
       };
 }
 
@@ -720,6 +784,7 @@ final class BookTicketResponse {
     required this.bookingNumber,
     required this.formUrl,
     required this.payUrl,
+    this.bookingNumbers = const [],
   });
 
   factory BookTicketResponse.fromJson(Map<String, Object?> json) {
@@ -728,6 +793,10 @@ final class BookTicketResponse {
       bookingNumber: _asString(json['bookingNumber']),
       formUrl: _asString(json['formUrl']),
       payUrl: _asString(json['payUrl']),
+      bookingNumbers: _asList(json['bookingNumbers'])
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false),
     );
   }
 
@@ -735,6 +804,9 @@ final class BookTicketResponse {
   final String bookingNumber;
   final String formUrl;
   final String payUrl;
+
+  /// One code per reserved seat; empty for older single-seat responses.
+  final List<String> bookingNumbers;
 
   String get preferredPaymentUrl => payUrl.isNotEmpty ? payUrl : formUrl;
 }
@@ -879,11 +951,7 @@ final class CheckoutBookingDraft {
     required this.checkoutHref,
     required this.tripId,
     required this.journeyId,
-    required this.seatId,
-    required this.seatLabel,
-    required this.trainWagonId,
-    required this.wagonNumber,
-    required this.wagonTypeId,
+    required this.seats,
     required this.wagonTypeTitle,
     required this.trainCode,
     required this.beddingType,
@@ -896,14 +964,31 @@ final class CheckoutBookingDraft {
     this.basePriceTmt = 0,
   });
 
+  /// Every seat selected for this booking (one per passenger).
+  final List<BookingSeat> seats;
+
+  int get seatId => seats.first.seatId;
+  String get seatLabel => seats.first.seatLabel;
+  int get trainWagonId => seats.first.trainWagonId;
+  String get wagonNumber => seats.first.wagonNumber;
+  int get wagonTypeId => seats.first.wagonTypeId;
+
+  /// Human readable seat list, e.g. `W03 · 12, 13`.
+  String get seatsSummary {
+    if (seats.isEmpty) return '';
+    final wagons =
+        seats.map((s) => s.wagonNumber).toSet().where((w) => w.isNotEmpty);
+    final labels = seats
+        .map((s) => s.seatLabel.isEmpty ? '${s.seatId}' : s.seatLabel)
+        .join(', ');
+    return wagons.length == 1
+        ? 'Wagon ${wagons.first} · Orun $labels'
+        : seats.map((s) => s.displayLabel).join(', ');
+  }
+
   final String checkoutHref;
   final int tripId;
   final int journeyId;
-  final int seatId;
-  final String seatLabel;
-  final int trainWagonId;
-  final String wagonNumber;
-  final int wagonTypeId;
   final String wagonTypeTitle;
   final String trainCode;
   final String beddingType;

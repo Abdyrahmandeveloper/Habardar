@@ -1,0 +1,241 @@
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+/// Platform seam for the ticket alarm. The real implementation is installed in
+/// `main()`; tests and unsupported platforms get [NoopAlertService].
+abstract interface class AlertService {
+  Future<void> initialize();
+
+  /// Asks for notification permission (Android 13+/iOS). Returns false when
+  /// the user declined; the alarm still plays while the app is in foreground.
+  Future<bool> ensurePermissions();
+
+  /// Shows a heads-up notification with the alarm sound and starts looping the
+  /// in-app alarm tone until [stopAlarmPlayback] is called.
+  Future<void> fireTicketAlarm({
+    required String title,
+    required String body,
+    required String routeSummary,
+  });
+
+  Future<void> stopAlarmPlayback();
+
+  void dispose();
+}
+
+/// Default no-op used in tests and on platforms without notification support.
+final class NoopAlertService implements AlertService {
+  const NoopAlertService();
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<bool> ensurePermissions() async => true;
+
+  @override
+  Future<void> fireTicketAlarm({
+    required String title,
+    required String body,
+    required String routeSummary,
+  }) async {}
+
+  @override
+  Future<void> stopAlarmPlayback() async {}
+
+  @override
+  void dispose() {}
+}
+
+/// Real alarm: a full-screen-intent notification on the `bilet_alarm_v1`
+/// channel plus a looping alarm tone played by [AudioPlayer].
+final class LocalAlertService implements AlertService {
+  LocalAlertService({
+    FlutterLocalNotificationsPlugin? plugin,
+    AudioPlayer? player,
+  }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+       _player = player ?? AudioPlayer(playerId: 'demiryol_ticket_alarm');
+
+  static const String channelId = 'bilet_alarm_v1';
+  static const String channelName = 'Bilet duýduryşlary';
+  static const String channelDescription =
+      'Bilet çykanda sesli we titrewük duýduryş';
+  static const String alarmRawResource = 'alarm';
+  static const int alarmNotificationId = 9001;
+
+  final FlutterLocalNotificationsPlugin _plugin;
+  final AudioPlayer _player;
+
+  bool _initialized = false;
+  bool _alarmPlaying = false;
+  bool _soundAvailable = true;
+
+  /// Local notifications only exist on Android, iOS and macOS. On Linux and
+  /// web the plugin throws during initialization, which would abort startup.
+  bool get _platformSupportsNotifications =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+
+  @override
+  Future<void> initialize() async {
+    if (_initialized) return;
+    _initialized = true;
+    if (!_platformSupportsNotifications) return;
+
+    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const darwin = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+
+    try {
+      await _plugin.initialize(
+        settings: const InitializationSettings(
+          android: android,
+          iOS: darwin,
+          macOS: darwin,
+        ),
+      );
+
+      final androidPlugin = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (androidPlugin != null) {
+        await androidPlugin.createNotificationChannel(
+          AndroidNotificationChannel(
+            channelId,
+            channelName,
+            description: channelDescription,
+            importance: Importance.max,
+            playSound: true,
+            sound: const RawResourceAndroidNotificationSound(alarmRawResource),
+            enableVibration: true,
+            vibrationPattern: _vibrationPattern,
+          ),
+        );
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Notification init failed: $error\n$stackTrace');
+    }
+  }
+
+  @override
+  Future<bool> ensurePermissions() async {
+    await initialize();
+    if (!_platformSupportsNotifications) return true;
+    final androidPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (androidPlugin != null) {
+      return await androidPlugin.requestNotificationsPermission() ?? false;
+    }
+    final iosPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    if (iosPlugin != null) {
+      return await iosPlugin.requestPermissions(
+            alert: true,
+            badge: true,
+            sound: true,
+            critical: true,
+          ) ??
+          false;
+    }
+    return true;
+  }
+
+  @override
+  Future<void> fireTicketAlarm({
+    required String title,
+    required String body,
+    required String routeSummary,
+  }) async {
+    await initialize();
+
+    try {
+      await _plugin.show(
+        id: alarmNotificationId,
+        title: title,
+        body: body,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            channelId,
+            channelName,
+            channelDescription: channelDescription,
+            importance: Importance.max,
+            priority: Priority.max,
+            category: AndroidNotificationCategory.alarm,
+            playSound: true,
+            sound: const RawResourceAndroidNotificationSound(alarmRawResource),
+            enableVibration: true,
+            vibrationPattern: _vibrationPattern,
+            fullScreenIntent: true,
+            ongoing: true,
+            autoCancel: false,
+            visibility: NotificationVisibility.public,
+            subText: routeSummary,
+            styleInformation: BigTextStyleInformation('$body\n$routeSummary'),
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+            interruptionLevel: InterruptionLevel.timeSensitive,
+          ),
+        ),
+        payload: routeSummary,
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Ticket notification failed: $error\n$stackTrace');
+    }
+
+    await _startAlarmTone();
+  }
+
+  Future<void> _startAlarmTone() async {
+    if (_alarmPlaying || !_soundAvailable) return;
+    try {
+      await _player.setReleaseMode(ReleaseMode.loop);
+      await _player.setVolume(1);
+      await _player.play(AssetSource('sounds/alarm.wav'));
+      _alarmPlaying = true;
+    } catch (error, stackTrace) {
+      // A missing audio backend must not break the notification itself.
+      _soundAvailable = false;
+      debugPrint('Alarm tone failed: $error\n$stackTrace');
+    }
+  }
+
+  @override
+  Future<void> stopAlarmPlayback() async {
+    if (!_alarmPlaying) return;
+    _alarmPlaying = false;
+    try {
+      await _player.stop();
+    } catch (error, stackTrace) {
+      debugPrint('Stopping alarm tone failed: $error\n$stackTrace');
+    }
+  }
+
+  @override
+  void dispose() {
+    _alarmPlaying = false;
+    _player.dispose();
+  }
+
+  static final Int64List _vibrationPattern = Int64List.fromList([
+    0,
+    900,
+    400,
+    900,
+    400,
+    900,
+  ]);
+}

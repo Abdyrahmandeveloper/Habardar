@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_localizations.dart';
+import '../providers/settings_provider.dart';
 import '../theme/app_theme.dart';
 
 /// Clean, color-theory-driven canvas background adapting between Light
@@ -103,14 +107,16 @@ class GlassContainer extends StatelessWidget {
 }
 
 /// Compact pill icon button to toggle between light and dark themes.
-class ThemeTogglePillButton extends StatelessWidget {
+class ThemeTogglePillButton extends ConsumerWidget {
   const ThemeTogglePillButton({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
     return GestureDetector(
-      onTap: () => ThemeController.toggle(context),
+      onTap: () => unawaited(
+        ref.read(settingsProvider.notifier).cycleThemeMode(),
+      ),
       behavior: HitTestBehavior.opaque,
       child: Semantics(
         button: true,
@@ -219,7 +225,9 @@ class AppTopBar extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          isProfileTab ? 'Tassyklanan' : 'Göni orunlar',
+                          isProfileTab
+                              ? context.l10n.t('ticket_status_confirmed')
+                              : 'Göni orunlar',
                           style:
                               AppTextStyles.labelSm(color: palette.onSurface),
                         ),
@@ -261,14 +269,22 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
   double _dragIndex = 0.0;
 
   static const _items = [
-    (label: 'Baş sahypa', icon: Icons.home_outlined, activeIcon: Icons.home),
-    (label: 'Otlylar', icon: Icons.train_outlined, activeIcon: Icons.train),
+    (labelKey: 'nav_home', icon: Icons.home_outlined, activeIcon: Icons.home),
     (
-      label: 'Biletler',
+      labelKey: 'nav_trains',
+      icon: Icons.train_outlined,
+      activeIcon: Icons.train,
+    ),
+    (
+      labelKey: 'nav_tickets',
       icon: Icons.confirmation_number_outlined,
       activeIcon: Icons.confirmation_number,
     ),
-    (label: 'Profil', icon: Icons.person_outline, activeIcon: Icons.person),
+    (
+      labelKey: 'nav_profile',
+      icon: Icons.person_outline,
+      activeIcon: Icons.person,
+    ),
   ];
 
   @override
@@ -551,7 +567,9 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
                                         ? palette.primary
                                         : palette.onSurfaceVariant,
                                   ).copyWith(fontSize: 11),
-                                  child: Text(item.label),
+                                  child: Text(
+                                    context.l10n.t(item.labelKey),
+                                  ),
                                 ),
                               ],
                             ),

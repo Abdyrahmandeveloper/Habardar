@@ -125,9 +125,13 @@ class _PassengerScreenState extends ConsumerState<PassengerScreen>
           ? widget.wagonClass
           : 'Ýatda saklanan ýolagçylar';
     }
-    final wNum = draft.wagonNumber.padLeft(2, '0');
-    final sNum = draft.seatLabel.padLeft(2, '0');
-    return 'Wagon $wNum · ${draft.wagonTypeTitle} · Orun $sNum';
+    if (draft.seats.length == 1) {
+      final seat = draft.seats.first;
+      final wNum = seat.wagonNumber.padLeft(2, '0');
+      final sNum = seat.seatLabel.padLeft(2, '0');
+      return 'Wagon $wNum · ${draft.wagonTypeTitle} · Orun $sNum';
+    }
+    return '${draft.wagonTypeTitle} · ${draft.seatsSummary}';
   }
 
   String get _priceChipText {
@@ -137,13 +141,22 @@ class _PassengerScreenState extends ConsumerState<PassengerScreen>
   }
 
   void _togglePassenger(String key) {
-    setState(() {
-      if (_selectedKeys.contains(key)) {
-        _selectedKeys.remove(key);
-      } else {
-        _selectedKeys.add(key);
-      }
-    });
+    if (_selectedKeys.contains(key)) {
+      setState(() => _selectedKeys.remove(key));
+      return;
+    }
+    final maxPassengers =
+        widget.requiredPassengers < 1 ? 1 : widget.requiredPassengers;
+    if (_selectedKeys.length >= maxPassengers) {
+      showAppAlert(
+        context,
+        'Bu bron üçin iň köp $maxPassengers ýolagçy saýlap bilersiňiz. '
+        'Goşmaça ýolagçy üçin täze gözleg açyň.',
+        isError: true,
+      );
+      return;
+    }
+    setState(() => _selectedKeys.add(key));
   }
 
   void _openCreateForm() {

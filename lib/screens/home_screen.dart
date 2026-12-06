@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_localizations.dart';
 import '../core/failure.dart';
 import '../core/result.dart';
 import '../core/stations.dart';
@@ -316,7 +317,7 @@ class _HeroGreetingSection extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              'Nirä gitmek isleýäň? Bilet çykan badyna habar bereli!',
+              context.l10n.t('home_greeting'),
               style: AppTextStyles.headlineLgMobile(color: palette.onSurface),
             ),
           ),
@@ -463,7 +464,7 @@ class _TicketAlertCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Bilet Alarmy Gur',
+            context.l10n.t('home_alert_title'),
             style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
           ),
           const SizedBox(height: 12),
@@ -471,7 +472,7 @@ class _TicketAlertCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _HomeStationPill(
-                  label: 'Nireden',
+                  label: context.l10n.t('home_from'),
                   icon: Icons.trip_origin,
                   iconColor: palette.primary,
                   controller: originController,
@@ -501,7 +502,7 @@ class _TicketAlertCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _HomeStationPill(
-                  label: 'Nirä',
+                  label: context.l10n.t('home_to'),
                   icon: Icons.location_on_outlined,
                   iconColor: palette.secondary,
                   controller: destController,
@@ -581,7 +582,7 @@ class _TicketAlertCard extends StatelessWidget {
                           ),
                         )
                       : Text(
-                          'Bilet çykanda habar ber',
+                          context.l10n.t('home_start_alert'),
                           textAlign: TextAlign.center,
                           style: AppTextStyles.labelLg(
                             color: palette.onPrimary,
@@ -699,7 +700,7 @@ class _ActiveTrackersSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Işjeň gözegçilikler',
+          context.l10n.t('home_active_trackers'),
           style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
         ),
         const SizedBox(height: 10),
@@ -709,7 +710,7 @@ class _ActiveTrackersSection extends StatelessWidget {
             animationHeight: 165,
             fallbackIcon: Icons.confirmation_number_outlined,
             child: Text(
-              'Heniz işjeň gözegçilik ýok. Ýokardan ugur saýlap "Bilet çykanda habar ber" düwmesine basyň.',
+              context.l10n.t('home_no_trackers'),
               textAlign: TextAlign.center,
               style: AppTextStyles.bodySm(
                 color: palette.onSurfaceVariant,

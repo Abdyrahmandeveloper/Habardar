@@ -113,7 +113,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     });
 
     final totalPriceTmt = widget.draft.basePriceTmt > 0
-        ? widget.draft.basePriceTmt + _extrasTotal
+        ? (widget.draft.basePriceTmt + _extrasTotal) *
+            widget.draft.seats.length
         : 0.0;
     final request = BookTicketRequest(
       checkoutHref: widget.draft.checkoutHref,
@@ -122,6 +123,19 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       seatId: widget.draft.seatId,
       trainWagonId: widget.draft.trainWagonId,
       wagonTypeId: widget.draft.wagonTypeId,
+      seats: [
+        for (var i = 0; i < widget.draft.seats.length; i++)
+          BookingSeat(
+            seatId: widget.draft.seats[i].seatId,
+            trainWagonId: widget.draft.seats[i].trainWagonId,
+            wagonTypeId: widget.draft.seats[i].wagonTypeId,
+            wagonNumber: widget.draft.seats[i].wagonNumber,
+            seatLabel: widget.draft.seats[i].seatLabel,
+            passengerName: i < widget.selectedPassengers.length
+                ? widget.selectedPassengers[i].fullName
+                : '',
+          ),
+      ],
       phoneDigits: phone8,
       email: email,
       beddingType: _beddingType,
@@ -208,8 +222,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               children: [
                 _BookingHeader(
                   trainCode: widget.draft.trainCode,
-                  subtitle:
-                      'Wagon ${widget.draft.wagonNumber} · ${widget.draft.wagonTypeTitle} · Orun ${widget.draft.seatLabel}',
+                  subtitle: widget.draft.seats.length == 1
+                      ? 'Wagon ${widget.draft.seats.first.wagonNumber.padLeft(2, '0')} · '
+                          '${widget.draft.wagonTypeTitle} · '
+                          'Orun ${widget.draft.seats.first.seatLabel.padLeft(2, '0')}'
+                      : '${widget.draft.wagonTypeTitle} · ${widget.draft.seatsSummary}',
                   onBack: () => Navigator.of(context).pop(),
                 ),
                 Expanded(
@@ -425,12 +442,12 @@ class _SummaryGlassCard extends StatelessWidget {
           _SummaryRow(
             label: 'Otly / Wagon',
             value:
-                '${draft.trainCode} · Wagon ${draft.wagonNumber} (${draft.wagonTypeTitle})',
+                '${draft.trainCode} · ${draft.wagonTypeTitle}',
           ),
           const SizedBox(height: 6),
           _SummaryRow(
             label: 'Orun',
-            value: draft.seatLabel,
+            value: draft.seats.map((s) => s.displayLabel).join(', '),
           ),
           if (passengers.isNotEmpty) ...[
             const SizedBox(height: 6),

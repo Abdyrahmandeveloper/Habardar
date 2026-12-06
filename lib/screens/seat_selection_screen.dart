@@ -41,6 +41,7 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
   int? _activeWagonId;
   bool _isProgrammaticScroll = false;
   bool _showEmptySelectionError = false;
+  bool _showSeatLimitNotice = false;
 
   /// Selected `(wagon, seat)` pairs keyed by `seat.id` so every seat ID maps
   /// cleanly back to its `CheckoutWagon` for `POST /api/checkout/book`.
@@ -83,20 +84,27 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
     return wagons.first;
   }
 
+  int get _maxSeats => widget.requiredPassengers < 1 ? 1 : widget.requiredPassengers;
+
   void _toggleSeat(CheckoutWagon wagon, SeatInfo seat) {
     if (!seat.available) return;
     setState(() {
       _showEmptySelectionError = false;
+      _showSeatLimitNotice = false;
       if (_selectedSeats.containsKey(seat.id)) {
         _selectedSeats.remove(seat.id);
-      } else {
-        // `/api/checkout/book` books a single seat_id per checkout request;
-        // when requiredPassengers == 1, replacing keeps selection single-tap smooth.
-        if (widget.requiredPassengers <= 1) {
-          _selectedSeats.clear();
-        }
-        _selectedSeats[seat.id] = (wagon: wagon, seat: seat);
+        return;
       }
+      if (_maxSeats == 1) {
+        // Single passenger: replacing keeps selection single-tap smooth.
+        _selectedSeats.clear();
+      } else if (_selectedSeats.length >= _maxSeats) {
+        // Never allow more seats than passengers — the extras could not be
+        // booked and would silently be dropped.
+        _showSeatLimitNotice = true;
+        return;
+      }
+      _selectedSeats[seat.id] = (wagon: wagon, seat: seat);
     });
   }
 
@@ -164,6 +172,9 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
   }
 
   String _summarySeatsText(String classLabel) {
+    if (_showSeatLimitNotice) {
+      return 'Iň köp $_maxSeats orun saýlap bilersiňiz';
+    }
     if (_showEmptySelectionError) {
       return 'Azyndan 1 orun saýlaň';
     }
@@ -183,6 +194,10 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
       setState(() => _showEmptySelectionError = true);
       return;
     }
+    if (_selectedSeats.length > _maxSeats) {
+      setState(() => _showSeatLimitNotice = true);
+      return;
+    }
     final primary = _selectedSeats.values.first;
     final extras = data.extras;
     final extrasTotal = extras.extrasTotal(
@@ -197,15 +212,21 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
         ? data.trainRunNumber
         : widget.trainCode;
 
+    final selectedSeats = _selectedSeats.values.toList(growable: false);
     final draft = CheckoutBookingDraft(
       checkoutHref: widget.checkoutHref,
       tripId: data.tripId,
       journeyId: data.journeyId,
-      seatId: primary.seat.id,
-      seatLabel: primary.seat.label,
-      trainWagonId: primary.wagon.id,
-      wagonNumber: primary.wagon.number,
-      wagonTypeId: primary.wagon.wagonTypeId,
+      seats: [
+        for (final entry in selectedSeats)
+          BookingSeat(
+            seatId: entry.seat.id,
+            trainWagonId: entry.wagon.id,
+            wagonTypeId: entry.wagon.wagonTypeId,
+            wagonNumber: entry.wagon.number,
+            seatLabel: entry.seat.label,
+          ),
+      ],
       wagonTypeTitle: primary.wagon.wagonTypeTitle,
       trainCode: effectiveTrainCode,
       beddingType: extras.beddingDefault,
@@ -296,8 +317,8 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
             hasHygienicSupplies: data.extras.hygienicDefault,
           );
           final totalWithExtras =
-              (basePrice * (selectedCount > 0 ? selectedCount : 1)) +
-                  (selectedCount > 0 ? extrasTotal : 0);
+              (basePrice + extrasTotal) *
+                  (selectedCount > 0 ? selectedCount : 1);
 
           return Stack(
             children: [

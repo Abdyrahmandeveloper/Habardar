@@ -7,7 +7,9 @@ import '../core/failure.dart';
 import '../core/result.dart';
 import '../core/stations.dart';
 import '../models/api_models.dart';
+import '../services/demiryol_api_service.dart';
 import 'service_providers.dart';
+import 'settings_provider.dart';
 
 enum SessionStatus { checking, authenticated, unauthenticated }
 
@@ -397,6 +399,9 @@ class MonitorNotifier extends Notifier<MonitorState> {
     MonitorStartRequest request,
   ) async {
     state = state.copyWith(isMutating: true, clearError: true);
+    if (ref.read(settingsProvider).alertsEnabled) {
+      unawaited(ref.read(alertServiceProvider).ensurePermissions());
+    }
     connectSse();
     final api = ref.read(demiryolApiServiceProvider);
     final result = await api.startMonitor(request);
@@ -418,7 +423,21 @@ class MonitorNotifier extends Notifier<MonitorState> {
           fetchSeats: request.fetchSeats,
           clearError: true,
         );
+        if (completedImmediately) {
+          unawaited(ref.read(monitorForegroundServiceProvider).stop());
+        } else {
+          unawaited(
+            ref.read(monitorForegroundServiceProvider).start(
+                  routeSummary:
+                      '${stationNameForId(request.source)} → '
+                      '${stationNameForId(request.destination)} · '
+                      '${request.date}',
+                  intervalSeconds: request.interval,
+                ),
+          );
+        }
       case Err(:final failure):
+        unawaited(ref.read(monitorForegroundServiceProvider).stop());
         if (failure is UnauthorizedFailure) {
           state = state.copyWith(isMutating: false);
           ref
@@ -442,6 +461,7 @@ class MonitorNotifier extends Notifier<MonitorState> {
 
     switch (result) {
       case Ok():
+        unawaited(ref.read(monitorForegroundServiceProvider).stop());
         state = state.copyWith(
           isMutating: false,
           running: false,
@@ -492,6 +512,9 @@ class MonitorNotifier extends Notifier<MonitorState> {
               isSseConnected: true,
               clearError: true,
             );
+            if (!value.running) {
+              unawaited(ref.read(monitorForegroundServiceProvider).stop());
+            }
           case Err(:final failure):
             if (failure is UnauthorizedFailure) {
               disconnectSse();
@@ -594,6 +617,35 @@ class PassengersNotifier extends AsyncNotifier<List<PassengerProfile>> {
     if (!_disposed) {
       state = next;
     }
+  }
+
+  /// Deletes a saved passenger. Only services that advertise
+  /// [PassengerDeletionCapable] can do this; the FastAPI proxy cannot.
+  Future<Result<void, ApiFailure>> deletePassenger(
+    PassengerProfile passenger,
+  ) async {
+    final api = ref.read(demiryolApiServiceProvider);
+    final Result<void, ApiFailure> result;
+    switch (api) {
+      case final PassengerDeletionCapable deletable:
+        result = await deletable.deletePassenger(passenger.stableKey);
+      default:
+        return const Err(
+          ServerFailure(
+            detail: 'Bu serwer bilen ýolagçyny pozmak goldanylmaýar.',
+          ),
+        );
+    }
+    if (_disposed) return result;
+
+    if (result case Ok()) {
+      final current = state.valueOrNull ?? const <PassengerProfile>[];
+      state = AsyncData([
+        for (final item in current)
+          if (item.stableKey != passenger.stableKey) item,
+      ]);
+    }
+    return result;
   }
 
   Future<Result<SavePassengerResponse, ApiFailure>> savePassenger(

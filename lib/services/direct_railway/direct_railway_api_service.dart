@@ -23,7 +23,8 @@ import 'rsc_stream_parser.dart';
 /// `turkmen_railway_radar`'s Next.js RSC & Server Actions protocol.
 ///
 /// Works completely standalone without requiring a local FastAPI proxy server.
-final class DirectRailwayApiService implements DemiryolApiService {
+final class DirectRailwayApiService
+    implements DemiryolApiService, PassengerDeletionCapable, LocalDataWipeCapable {
   DirectRailwayApiService({
     required CookieJar cookieJar,
     required RailwayVault vault,
@@ -41,7 +42,7 @@ final class DirectRailwayApiService implements DemiryolApiService {
                 sendTimeout: const Duration(seconds: 15),
                 followRedirects: false,
                 validateStatus: (status) => status != null && status < 500,
-                headers: const {
+                headers: {
                   'User-Agent': RailwayEndpoints.mobileUserAgent,
                   'Host': RailwayEndpoints.host,
                   'Origin': RailwayEndpoints.origin,
@@ -143,6 +144,16 @@ final class DirectRailwayApiService implements DemiryolApiService {
 
     switch (response) {
       case Ok(:final value):
+        if (value.trim().isEmpty) {
+          // An empty action response means the protocol no longer matches;
+          // reporting success here would leave the user on a dead session.
+          return const Err(
+            ParseFailure(
+              'railway.gov.tm boş jogap gaýtardy. Saýtyň gurluşy üýtgeden '
+              'bolmagy mümkin — programma täzelenmesini garaşyň.',
+            ),
+          );
+        }
         final outcome = _parseVerifyOtpOutcome(value);
         if (outcome.ok) {
           _authenticatedInSession = true;
@@ -216,7 +227,7 @@ final class DirectRailwayApiService implements DemiryolApiService {
         message: 'Kod tassyklanyp bilinmedi',
       );
     }
-    if (hasExplicitOkTrue || rawBody.length > 5000 || rawBody.isEmpty) {
+    if (hasExplicitOkTrue || rawBody.length > 5000) {
       return const VerifyOtpResponse(ok: true, message: 'Üstünlikli girildi');
     }
 
@@ -230,7 +241,13 @@ final class DirectRailwayApiService implements DemiryolApiService {
       );
     }
 
-    return const VerifyOtpResponse(ok: true, message: 'Üstünlikli girildi');
+    // Unrecognised payload: never assume the login succeeded, otherwise the
+    // app would enter a session that does not exist after a site change.
+    return const VerifyOtpResponse(
+      ok: false,
+      message:
+          'Serwer jogaby düşünilmedi. Saýtyň gurluşy üýtgeden bolmagy mümkin.',
+    );
   }
 
   @override
@@ -566,41 +583,61 @@ final class DirectRailwayApiService implements DemiryolApiService {
 
     final existingTickets = await _vault.readTickets();
     final passengers = await _vault.readPassengers();
-    final passengerName =
-        passengers.isNotEmpty ? passengers.first.fullName : '';
-    final bookingNo = 'RY-${request.seatId}';
+    final seats = request.effectiveSeats;
 
-    final priceText = request.ticketPrice > 0
-        ? request.ticketPrice.toStringAsFixed(2)
-        : '';
+    final perTicketPrice = request.ticketPrice > 0
+        ? request.ticketPrice / seats.length
+        : 0.0;
+    final priceText =
+        perTicketPrice > 0 ? perTicketPrice.toStringAsFixed(2) : '';
 
-    final ticketRecord = TicketItem(
-      id: existingTickets.length + 1,
-      bookingNumber: bookingNo,
-      status: 'pending',
-      departure: _activeConfig != null
-          ? stationNameForId(_activeConfig!.source)
-          : 'Aşgabat',
-      arrival: _activeConfig != null
-          ? stationNameForId(_activeConfig!.destination)
-          : 'Türkmenabat',
-      departureDate: _activeConfig?.date ?? formatApiDate(_clock.now()),
-      arrivalDate: '',
-      trainNumber: '',
-      wagon: '${request.trainWagonId}',
-      seat: '${request.seatId}',
-      price: priceText,
-      currency: 'TMT',
-      passenger: passengerName,
-    );
-    await _vault.writeTickets([ticketRecord, ...existingTickets]);
+    // Reserve every selected seat, not just the first one: a 2-passenger
+    // booking must produce 2 tickets.
+    final created = <TicketItem>[];
+    for (var i = 0; i < seats.length; i++) {
+      final seat = seats[i];
+      final passengerName = seat.passengerName.isNotEmpty
+          ? seat.passengerName
+          : (i < passengers.length ? passengers[i].fullName : '');
+      created.add(
+        TicketItem(
+          id: existingTickets.length + created.length + 1,
+          bookingNumber: 'RY-${seat.seatId}',
+          status: 'pending',
+          departure: _activeConfig != null
+              ? stationNameForId(_activeConfig!.source)
+              : 'Aşgabat',
+          arrival: _activeConfig != null
+              ? stationNameForId(_activeConfig!.destination)
+              : 'Türkmenabat',
+          departureDate: _activeConfig?.date ?? formatApiDate(_clock.now()),
+          arrivalDate: '',
+          trainNumber: '',
+          wagon: seat.wagonNumber.isNotEmpty
+              ? seat.wagonNumber
+              : '${seat.trainWagonId}',
+          seat: seat.seatLabel.isNotEmpty ? seat.seatLabel : '${seat.seatId}',
+          price: priceText,
+          currency: 'TMT',
+          passenger: passengerName,
+        ),
+      );
+    }
+    await _vault.writeTickets([...created.reversed, ...existingTickets]);
+
+    final primaryBookingNumber = created.first.bookingNumber;
+    final displayBookingNumber = created.length > 1
+        ? '$primaryBookingNumber (+${created.length - 1})'
+        : primaryBookingNumber;
 
     return Ok(
       BookTicketResponse(
         ok: true,
-        bookingNumber: bookingNo,
+        bookingNumber: displayBookingNumber,
         formUrl: fullCheckoutUrl,
         payUrl: fullCheckoutUrl,
+        bookingNumbers:
+            created.map((t) => t.bookingNumber).toList(growable: false),
       ),
     );
   }
@@ -671,6 +708,27 @@ final class DirectRailwayApiService implements DemiryolApiService {
   @override
   Future<Result<List<PassengerProfile>, ApiFailure>> fetchPassengers() async {
     return Ok(await _vault.readPassengers());
+  }
+
+  @override
+  Future<Result<void, ApiFailure>> deletePassenger(String stableKey) async {
+    if (stableKey.isEmpty) {
+      return const Err(ServerFailure(detail: 'Ýolagçy tapylmady.'));
+    }
+    await _vault.deletePassenger(stableKey);
+    return const Ok(null);
+  }
+
+  @override
+  Future<void> wipeLocalData() async {
+    _authenticatedInSession = false;
+    _monitorTimer?.cancel();
+    _monitorTimer = null;
+    _activeConfig = null;
+    _latestTrains = const [];
+    _logs.clear();
+    await _cookieJar.deleteAll();
+    await _vault.clearAll();
   }
 
   @override

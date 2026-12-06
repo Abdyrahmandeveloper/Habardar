@@ -70,3 +70,17 @@ abstract interface class DemiryolApiService {
 
   void close();
 }
+
+/// Optional capability: implementations that can remove a saved passenger.
+/// Kept separate from [DemiryolApiService] so backends without a delete
+/// endpoint (the FastAPI proxy) simply do not advertise it.
+abstract interface class PassengerDeletionCapable {
+  @useResult
+  Future<Result<void, ApiFailure>> deletePassenger(String stableKey);
+}
+
+/// Optional capability: implementations that hold local data which the user
+/// can erase from the app (account deletion / "delete my data").
+abstract interface class LocalDataWipeCapable {
+  Future<void> wipeLocalData();
+}

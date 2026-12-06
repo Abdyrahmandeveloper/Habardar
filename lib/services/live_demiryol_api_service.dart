@@ -172,10 +172,56 @@ final class LiveDemiryolApiService implements DemiryolApiService {
   Future<Result<BookTicketResponse, ApiFailure>> bookTicket(
     BookTicketRequest request,
   ) async {
-    return _postJson(
-      '/api/checkout/book',
-      data: request.toJson(),
-      parser: BookTicketResponse.fromJson,
+    final seats = request.effectiveSeats;
+    if (seats.length <= 1) {
+      return _postJson(
+        '/api/checkout/book',
+        data: request.toJson(),
+        parser: BookTicketResponse.fromJson,
+      );
+    }
+
+    // The proxy books one seat per request, so a party of N passengers is
+    // submitted as N seat assignments and reported as one booking.
+    final bookingNumbers = <String>[];
+    BookTicketResponse? last;
+    for (final seat in seats) {
+      final payload = request.toJson()
+        ..remove('seats')
+        ..['seat_id'] = seat.seatId
+        ..['train_wagon_id'] = seat.trainWagonId
+        ..['wagon_type_id'] = seat.wagonTypeId;
+      final result = await _postJson(
+        '/api/checkout/book',
+        data: payload,
+        parser: BookTicketResponse.fromJson,
+      );
+      switch (result) {
+        case Ok(:final value):
+          if (value.bookingNumber.isNotEmpty) {
+            bookingNumbers.add(value.bookingNumber);
+          }
+          last = value;
+        case Err(:final failure):
+          return Err(failure);
+      }
+    }
+
+    if (last == null) {
+      return const Err(ServerFailure(detail: 'Bron döredilip bilinmedi.'));
+    }
+    return Ok(
+      BookTicketResponse(
+        ok: true,
+        bookingNumber: bookingNumbers.isEmpty
+            ? last.bookingNumber
+            : (bookingNumbers.length > 1
+                ? '${bookingNumbers.first} (+${bookingNumbers.length - 1})'
+                : bookingNumbers.first),
+        formUrl: last.formUrl,
+        payUrl: last.payUrl,
+        bookingNumbers: bookingNumbers,
+      ),
     );
   }
 

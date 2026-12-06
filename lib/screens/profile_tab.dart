@@ -3,11 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_localizations.dart';
+import '../core/failure.dart';
+import '../core/result.dart';
 import '../core/stations.dart';
 import '../models/api_models.dart';
 import '../providers/app_providers.dart';
+import '../providers/service_providers.dart';
+import '../providers/settings_provider.dart';
+import '../services/demiryol_api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/feedback_helpers.dart';
 import '../widgets/liquid_glass.dart';
+import 'legal_screen.dart';
 import 'passenger_screen.dart';
 
 /// Profile tab faithfully matching `profil.html` with full light & dark mode support.
@@ -19,11 +27,80 @@ class ProfileTab extends ConsumerStatefulWidget {
 }
 
 class _ProfileTabState extends ConsumerState<ProfileTab> {
-  bool _alertsEnabled = true;
-  String _selectedLanguage = 'TM';
-
   void _signOut() {
     // Update session state → MaterialApp.home reactively switches to SignInScreen.
+    ref.read(sessionNotifierProvider.notifier).signOut();
+  }
+
+  Future<void> _confirmDeletePassenger(PassengerProfile passenger) async {
+    final l10n = context.l10n;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.t('passenger_delete_title')),
+        content: Text(l10n.t('passenger_delete_body')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.t('common_cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.t('common_delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final result = await ref
+        .read(passengersNotifierProvider.notifier)
+        .deletePassenger(passenger);
+    if (!mounted) return;
+    if (result case Err(:final failure)) {
+      showAppAlert(context, describeApiFailure(failure), isError: true);
+    }
+  }
+
+  void _openLegal({required String title, required String assetPath}) {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => LegalScreen(title: title, assetPath: assetPath),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteLocalData() async {
+    final l10n = context.l10n;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.t('legal_deletion')),
+        content: Text(l10n.t('passenger_delete_body')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.t('common_cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.t('common_delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final api = ref.read(demiryolApiServiceProvider);
+    if (api is LocalDataWipeCapable) {
+      await (api as LocalDataWipeCapable).wipeLocalData();
+    } else {
+      await api.signOut();
+    }
+    await ref.read(sharedPreferencesProvider)?.clear();
+    if (!mounted) return;
     ref.read(sessionNotifierProvider.notifier).signOut();
   }
 
@@ -37,6 +114,8 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     final passengersAsync = ref.watch(passengersNotifierProvider);
     final ticketsAsync = ref.watch(ticketsNotifierProvider);
     final monitor = ref.watch(monitorNotifierProvider);
+    final settings = ref.watch(settingsProvider);
+    final l10n = context.l10n;
 
     final passengers =
         passengersAsync.valueOrNull ?? const <PassengerProfile>[];
@@ -62,6 +141,9 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
           const SizedBox(height: 16),
           _SavedPassengersCardSection(
             passengersAsync: passengersAsync,
+            onDeleteTap: (passenger) => unawaited(
+              _confirmDeletePassenger(passenger),
+            ),
             onAddTap: () {
               unawaited(
                 Navigator.of(context).push(
@@ -74,19 +156,41 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
           ),
           const SizedBox(height: 16),
           _PreferencesSection(
-            alertsEnabled: _alertsEnabled,
-            selectedLanguage: _selectedLanguage,
+            alertsEnabled: settings.alertsEnabled,
+            language: settings.language,
+            themeMode: settings.themeMode,
             phonePrefix: session.phoneDigits != null &&
                     session.phoneDigits!.length >= 2
                 ? '+993 ${session.phoneDigits!.substring(0, 2)}'
                 : '+993',
-            onToggleAlerts: () =>
-                setState(() => _alertsEnabled = !_alertsEnabled),
-            onSelectLanguage: (lang) =>
-                setState(() => _selectedLanguage = lang),
+            onToggleAlerts: () {
+              final notifier = ref.read(settingsProvider.notifier);
+              final next = !settings.alertsEnabled;
+              unawaited(notifier.setAlertsEnabled(next));
+              if (next) {
+                unawaited(
+                  ref.read(alertServiceProvider).ensurePermissions(),
+                );
+              }
+            },
+            onSelectLanguage: (language) =>
+                unawaited(ref.read(settingsProvider.notifier).setLanguage(language)),
+            onSelectTheme: (mode) =>
+                unawaited(ref.read(settingsProvider.notifier).setThemeMode(mode)),
           ),
           const SizedBox(height: 16),
-          _AccountActionsCard(onSignOut: _signOut),
+          _AccountActionsCard(
+            onOpenPrivacy: () => _openLegal(
+              title: l10n.t('legal_privacy'),
+              assetPath: 'assets/legal/privacy_policy.md',
+            ),
+            onOpenTerms: () => _openLegal(
+              title: l10n.t('legal_terms'),
+              assetPath: 'assets/legal/terms_of_use.md',
+            ),
+            onDeleteData: _confirmDeleteLocalData,
+            onSignOut: _signOut,
+          ),
         ],
       ),
     );
@@ -377,10 +481,12 @@ class _SavedPassengersCardSection extends StatelessWidget {
   const _SavedPassengersCardSection({
     required this.passengersAsync,
     required this.onAddTap,
+    required this.onDeleteTap,
   });
 
   final AsyncValue<List<PassengerProfile>> passengersAsync;
   final VoidCallback onAddTap;
+  final ValueChanged<PassengerProfile> onDeleteTap;
 
   @override
   Widget build(BuildContext context) {
@@ -475,8 +581,11 @@ class _SavedPassengersCardSection extends StatelessWidget {
                       meta:
                           '${passengers[i].identityPrefix} ${passengers[i].identityNumber} · ${passengers[i].docTypeDisplay}'
                               .trim(),
-                      trailing: i == 0
-                          ? Container(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (i == 0)
+                            Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                                 vertical: 2,
@@ -492,12 +601,20 @@ class _SavedPassengersCardSection extends StatelessWidget {
                                   color: palette.onSecondaryContainer,
                                 ),
                               ),
-                            )
-                          : Icon(
-                              Icons.chevron_right,
-                              size: 16,
+                            ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: context.l10n.t('common_delete'),
+                            onPressed: () => onDeleteTap(passengers[i]),
+                            icon: Icon(
+                              Icons.delete_outline,
+                              size: 18,
                               color: palette.onSurfaceVariant,
                             ),
+                          ),
+                        ],
+                      ),
                     ),
                     if (i < passengers.length - 1) const SizedBox(height: 10),
                   ],
@@ -582,29 +699,37 @@ class _SavedPassengerRow extends StatelessWidget {
 class _PreferencesSection extends StatelessWidget {
   const _PreferencesSection({
     required this.alertsEnabled,
-    required this.selectedLanguage,
+    required this.language,
+    required this.themeMode,
     required this.phonePrefix,
     required this.onToggleAlerts,
     required this.onSelectLanguage,
+    required this.onSelectTheme,
   });
 
   final bool alertsEnabled;
-  final String selectedLanguage;
+  final AppLanguage language;
+  final ThemeMode themeMode;
   final String phonePrefix;
   final VoidCallback onToggleAlerts;
-  final ValueChanged<String> onSelectLanguage;
-
-  static const _languages = ['TM', 'RU', 'EN'];
+  final ValueChanged<AppLanguage> onSelectLanguage;
+  final ValueChanged<ThemeMode> onSelectTheme;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
+    final themeLabel = switch (themeMode) {
+      ThemeMode.light => l10n.t('settings_theme_light'),
+      ThemeMode.dark => l10n.t('settings_theme_dark'),
+      ThemeMode.system => l10n.t('settings_theme_system'),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Sazlamalar',
+          l10n.t('settings_title'),
           style: AppTextStyles.headlineTitleMd(color: palette.onSurface),
         ),
         const SizedBox(height: 10),
@@ -626,174 +751,70 @@ class _PreferencesSection extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Column(
             children: [
-              // Seat Alerts Toggle
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: palette.secondaryContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.notifications_active_outlined,
-                        size: 16,
-                        color: palette.onSecondaryContainer,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Bilet duýduryşlary',
-                            style: AppTextStyles.bodyMd(
-                              color: palette.onSurface,
-                            ),
-                          ),
-                          Text(
-                            '$phonePrefix belga SMS we bildiriş',
-                            style: AppTextStyles.bodySm(
-                              color: palette.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    _EmeraldSwitch(
-                      value: alertsEnabled,
-                      onTap: onToggleAlerts,
-                    ),
+              _PreferenceRow(
+                icon: Icons.notifications_active_outlined,
+                iconBackground: palette.secondaryContainer,
+                iconColor: palette.onSecondaryContainer,
+                title: l10n.t('settings_alerts'),
+                subtitle:
+                    '$phonePrefix · ${l10n.t('settings_alerts_subtitle')}',
+                trailing: _EmeraldSwitch(
+                  value: alertsEnabled,
+                  onTap: onToggleAlerts,
+                ),
+              ),
+              _PreferenceDivider(palette: palette),
+              _PreferenceRow(
+                icon: Icons.palette_outlined,
+                title: l10n.t('settings_theme'),
+                subtitle: themeLabel,
+                trailing: _SegmentedChips<ThemeMode>(
+                  values: const [
+                    ThemeMode.system,
+                    ThemeMode.light,
+                    ThemeMode.dark,
                   ],
+                  selected: themeMode,
+                  labelOf: (mode) => switch (mode) {
+                    ThemeMode.light => l10n.t('settings_theme_light'),
+                    ThemeMode.dark => l10n.t('settings_theme_dark'),
+                    ThemeMode.system => l10n.t('settings_theme_system'),
+                  },
+                  onSelected: onSelectTheme,
                 ),
               ),
-              Container(height: 1, color: palette.surfaceContainer),
-              // Payment Card
-              InkWell(
-                onTap: () {},
-                borderRadius: BorderRadius.circular(AppRadii.md),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: palette.surfaceContainerLow,
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.credit_card_outlined,
-                          size: 16,
-                          color: palette.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Töleg karty',
-                              style: AppTextStyles.bodyMd(
-                                color: palette.onSurface,
-                              ),
-                            ),
-                            Text(
-                              'Altyn Asyr · •••• 4821',
-                              style: AppTextStyles.monoSm(
-                                color: palette.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right,
-                        size: 16,
-                        color: palette.onSurfaceVariant,
-                      ),
-                    ],
-                  ),
+              _PreferenceDivider(palette: palette),
+              _PreferenceRow(
+                icon: Icons.language,
+                title: l10n.t('settings_language'),
+                trailing: _SegmentedChips<AppLanguage>(
+                  values: AppLanguage.values,
+                  selected: language,
+                  labelOf: (value) => value.shortCode,
+                  onSelected: onSelectLanguage,
                 ),
               ),
-              Container(height: 1, color: palette.surfaceContainer),
-              // Language Selector
+              _PreferenceDivider(palette: palette),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 8,
+                ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: palette.surfaceContainerLow,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.language,
-                        size: 16,
-                        color: palette.primary,
-                      ),
+                    Icon(
+                      Icons.info_outline,
+                      size: 14,
+                      color: palette.onSurfaceVariant,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Dil',
-                        style: AppTextStyles.bodyMd(color: palette.onSurface),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        color: palette.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(AppRadii.full),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: List.generate(_languages.length, (index) {
-                          final lang = _languages[index];
-                          final isSelected = lang == selectedLanguage;
-                          return Padding(
-                            padding: EdgeInsets.only(
-                              right: index < _languages.length - 1 ? 4 : 0,
-                            ),
-                            child: GestureDetector(
-                              onTap: () => onSelectLanguage(lang),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? palette.primary
-                                      : Colors.transparent,
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadii.full),
-                                ),
-                                child: Text(
-                                  lang,
-                                  style: AppTextStyles.labelSm(
-                                    color: isSelected
-                                        ? palette.onPrimary
-                                        : palette.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
+                        l10n.t('settings_background_hint'),
+                        style: AppTextStyles.bodySm(
+                          color: palette.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -803,6 +824,144 @@ class _PreferencesSection extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _PreferenceRow extends StatelessWidget {
+  const _PreferenceRow({
+    required this.icon,
+    required this.title,
+    this.iconBackground,
+    this.iconColor,
+    this.subtitle,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String title;
+  final Color? iconBackground;
+  final Color? iconColor;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: iconBackground ?? palette.surfaceContainerLow,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              icon,
+              size: 16,
+              color: iconColor ?? palette.primary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: AppTextStyles.bodyMd(color: palette.onSurface),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    style: AppTextStyles.bodySm(
+                      color: palette.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 12),
+            trailing!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PreferenceDivider extends StatelessWidget {
+  const _PreferenceDivider({required this.palette});
+
+  final AppPalette palette;
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(height: 1, color: palette.surfaceContainer);
+}
+
+class _SegmentedChips<T> extends StatelessWidget {
+  const _SegmentedChips({
+    required this.values,
+    required this.selected,
+    required this.labelOf,
+    required this.onSelected,
+  });
+
+  final List<T> values;
+  final T selected;
+  final String Function(T value) labelOf;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: palette.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadii.full),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(values.length, (index) {
+          final value = values[index];
+          final isSelected = value == selected;
+          return Padding(
+            padding: EdgeInsets.only(
+              right: index < values.length - 1 ? 4 : 0,
+            ),
+            child: GestureDetector(
+              onTap: () => onSelected(value),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected ? palette.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadii.full),
+                ),
+                child: Text(
+                  labelOf(value),
+                  style: AppTextStyles.labelSm(
+                    color: isSelected
+                        ? palette.onPrimary
+                        : palette.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
     );
   }
 }
@@ -863,13 +1022,22 @@ class _EmeraldSwitch extends StatelessWidget {
 }
 
 class _AccountActionsCard extends StatelessWidget {
-  const _AccountActionsCard({required this.onSignOut});
+  const _AccountActionsCard({
+    required this.onOpenPrivacy,
+    required this.onOpenTerms,
+    required this.onDeleteData,
+    required this.onSignOut,
+  });
 
+  final VoidCallback onOpenPrivacy;
+  final VoidCallback onOpenTerms;
+  final VoidCallback onDeleteData;
   final VoidCallback onSignOut;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
 
     return GlassContainer(
       borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -889,66 +1057,84 @@ class _AccountActionsCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       child: Column(
         children: [
-          InkWell(
-            onTap: () {},
-            borderRadius: BorderRadius.circular(AppRadii.md),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.help_outline,
-                    size: 16,
-                    color: palette.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Kömek we stansiýa goldawy',
-                      style: AppTextStyles.bodyMd(color: palette.onSurface),
-                    ),
-                  ),
-                  Icon(
-                    Icons.chevron_right,
-                    size: 16,
-                    color: palette.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
+          _AccountActionRow(
+            icon: Icons.privacy_tip_outlined,
+            label: l10n.t('legal_privacy'),
+            color: palette.onSurface,
+            iconColor: palette.onSurfaceVariant,
+            onTap: onOpenPrivacy,
           ),
           const SizedBox(height: 8),
           Container(height: 1, color: palette.surfaceContainer),
           const SizedBox(height: 8),
-          InkWell(
+          _AccountActionRow(
+            icon: Icons.description_outlined,
+            label: l10n.t('legal_terms'),
+            color: palette.onSurface,
+            iconColor: palette.onSurfaceVariant,
+            onTap: onOpenTerms,
+          ),
+          const SizedBox(height: 8),
+          Container(height: 1, color: palette.surfaceContainer),
+          const SizedBox(height: 8),
+          _AccountActionRow(
+            icon: Icons.delete_outline,
+            label: l10n.t('legal_deletion'),
+            color: palette.error,
+            iconColor: palette.error,
+            onTap: onDeleteData,
+          ),
+          const SizedBox(height: 8),
+          Container(height: 1, color: palette.surfaceContainer),
+          const SizedBox(height: 8),
+          _AccountActionRow(
+            icon: Icons.logout,
+            label: l10n.t('settings_sign_out'),
+            color: palette.error,
+            iconColor: palette.error,
             onTap: onSignOut,
-            borderRadius: BorderRadius.circular(AppRadii.md),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.logout,
-                    size: 16,
-                    color: palette.error,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Ulgamdan çyk',
-                      style: AppTextStyles.labelLg(color: palette.error),
-                    ),
-                  ),
-                  Icon(
-                    Icons.arrow_forward,
-                    size: 16,
-                    color: palette.error,
-                  ),
-                ],
-              ),
-            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AccountActionRow extends StatelessWidget {
+  const _AccountActionRow({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, size: 16, color: iconColor),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: AppTextStyles.bodyMd(color: color),
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 16, color: iconColor),
+          ],
+        ),
       ),
     );
   }
