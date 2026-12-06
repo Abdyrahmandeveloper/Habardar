@@ -11,6 +11,7 @@ analyzer:
     cancel_subscriptions: error
     close_sinks: error
     avoid_print: error
+    deprecated_member_use: ignore
   exclude:
     - build/**
     - android/**

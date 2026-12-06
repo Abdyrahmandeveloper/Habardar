@@ -603,10 +603,12 @@ class _ExtrasCard extends StatelessWidget {
                 ),
               ),
             ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Media & Wi-Fi',
+          Material(
+            color: Colors.transparent,
+            child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Media & Wi-Fi',
               style: AppTextStyles.bodyMd(color: palette.onSurface),
             ),
             subtitle: Text(
@@ -616,11 +618,14 @@ class _ExtrasCard extends StatelessWidget {
             value: hasMediaWifi,
             activeTrackColor: AppColors.emerald,
             onChanged: onMediaWifiChanged,
+            ),
           ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Arassaçylyk toplumy',
+          Material(
+            color: Colors.transparent,
+            child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Arassaçylyk toplumy',
               style: AppTextStyles.bodyMd(color: palette.onSurface),
             ),
             subtitle: Text(
@@ -630,6 +635,7 @@ class _ExtrasCard extends StatelessWidget {
             value: hasHygienicSupplies,
             activeTrackColor: AppColors.emerald,
             onChanged: onHygienicChanged,
+            ),
           ),
         ],
       ),
