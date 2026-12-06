@@ -61,7 +61,7 @@ final class LocalAlertService implements AlertService {
   }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
        _player = player ?? AudioPlayer(playerId: 'demiryol_ticket_alarm');
 
-  static const String channelId = 'bilet_alarm_v1';
+  static const String channelId = 'bilet_alarm_v2';
   static const String alarmRawResource = 'alarm';
 
   AppLanguage _language = AppLanguage.tk;
@@ -174,6 +174,7 @@ final class LocalAlertService implements AlertService {
     required String routeSummary,
   }) async {
     await initialize();
+    await ensurePermissions();
 
     try {
       await _plugin.show(

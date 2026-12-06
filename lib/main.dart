@@ -186,9 +186,39 @@ class _DemiryolAppState extends ConsumerState<DemiryolApp>
             child: child ?? const SizedBox.shrink(),
           );
         },
-        home: sessionStatus == SessionStatus.authenticated
-            ? const HomeScreen()
-            : const SignInScreen(),
+        home: sessionStatus == SessionStatus.checking
+            ? const _SplashScreen()
+            : sessionStatus == SessionStatus.authenticated
+                ? const HomeScreen()
+                : const SignInScreen(),
+      ),
+    );
+  }
+}
+
+
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Habardar',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 24),
+            const CircularProgressIndicator(),
+          ],
+        ),
       ),
     );
   }
