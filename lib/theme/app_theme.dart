@@ -150,7 +150,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     glassPanelBorder: Color.fromRGBO(39, 53, 68, 0.85),
     glassPillBg: Color.fromRGBO(24, 34, 44, 0.65),
     glassPillBorder: Color.fromRGBO(50, 66, 82, 0.60),
-    floatingNavBg: Color.fromRGBO(17, 24, 32, 0.06),
+    floatingNavBg: Color.fromRGBO(56, 189, 248, 0.14),
     floatingNavBorder: Color.fromRGBO(255, 255, 255, 0.28),
     highlightedWagonBg: Color.fromRGBO(6, 78, 59, 0.35),
   );

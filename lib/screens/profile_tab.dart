@@ -133,7 +133,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 : '+993 —',
             primaryName: passengers.isNotEmpty
                 ? passengers.first.fullName
-                : 'Demirýol hasaby',
+                : 'Habardar hasaby',
             tripsCount: ticketsTotal,
             alertsCount: monitor.running ? 1 : 0,
             passengersCount: passengers.length,

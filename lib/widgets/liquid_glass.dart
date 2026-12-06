@@ -185,7 +185,7 @@ class AppTopBar extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Demirýol',
+                context.l10n.t('app_title'),
                 style: AppTextStyles.headlineTitleLg(
                   color: palette.onSurface,
                   tabular: false,
@@ -553,7 +553,7 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
                                   child: Icon(
                                     isSelected ? item.activeIcon : item.icon,
                                     key: ValueKey(isSelected),
-                                    size: 20,
+                                    size: isSelected ? 24 : 20,
                                     color: isSelected
                                         ? palette.primary
                                         : palette.onSurfaceVariant,
@@ -566,7 +566,12 @@ class _FloatingBottomNavBarState extends State<FloatingBottomNavBar>
                                     color: isSelected
                                         ? palette.primary
                                         : palette.onSurfaceVariant,
-                                  ).copyWith(fontSize: 11),
+                                  ).copyWith(
+                                    fontSize: isSelected ? 12 : 11,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                  ),
                                   child: Text(
                                     context.l10n.t(item.labelKey),
                                   ),

@@ -713,7 +713,7 @@ class _ContactInfoCard extends StatelessWidget {
               keyboardType: TextInputType.phone,
               style: AppTextStyles.monoMd(color: palette.onSurface),
               decoration: const InputDecoration(
-                hintText: '65254766',
+                hintText: 'XXXXXXXX',
                 border: InputBorder.none,
               ),
             ),

@@ -153,7 +153,7 @@ class _DemiryolAppState extends ConsumerState<DemiryolApp>
     return AppLocalizationsScope(
       localizations: AppLocalizations(settings.language),
       child: MaterialApp(
-        title: 'Demirýol',
+        title: 'Habardar',
         debugShowCheckedModeBanner: false,
         theme: AppThemes.light(),
         darkTheme: AppThemes.dark(),

@@ -406,7 +406,7 @@ class _MobileBrandHeader extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              'Demirýol',
+              'Habardar',
               style: AppTextStyles.headlineTitleLg(
                 color: palette.onSurface,
                 tabular: false,
@@ -662,7 +662,7 @@ class _PhoneStepSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Demirýola giriş',
+              'Habardara giriş',
               style: AppTextStyles.headlineLgMobile(color: palette.onSurface),
             ),
             const SizedBox(height: 4),
@@ -756,7 +756,7 @@ class _PhoneStepSection extends StatelessWidget {
                           cursorColor: palette.primary,
                           decoration: InputDecoration(
                             counterText: '',
-                            hintText: '65 25 47 66',
+                            hintText: 'XX XX XX XX',
                             hintStyle: AppTextStyles.titleMd(
                               color: palette.onSurfaceVariant,
                               tabular: true,
@@ -1082,7 +1082,7 @@ class _MobileFooter extends StatelessWidget {
     final palette = context.palette;
 
     return Text(
-      'Demirýol Resmi Bilet Ulgamy',
+      'Habardar Resmi Bilet Ulgamy',
       textAlign: TextAlign.center,
       style: AppTextStyles.bodySm(color: palette.onSurfaceVariant),
     );

@@ -104,10 +104,14 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
     _wagonClass = monitor.classFilter;
 
     _originController = TextEditingController(
-      text: stationNameForId(_sourceId),
+      text: monitor.source.isNotEmpty
+          ? stationNameForId(_sourceId)
+          : 'Saýla',
     );
     _destController = TextEditingController(
-      text: stationNameForId(_destId),
+      text: monitor.destination.isNotEmpty
+          ? stationNameForId(_destId)
+          : 'Saýla',
     );
     _dateController = TextEditingController(
       text: formatDisplayDateShort(_apiDate),
@@ -746,11 +750,17 @@ class _ActiveTrackersSection extends StatelessWidget {
                     ),
                   )
                 : Text(
-                    monitor.lastStatus.isNotEmpty
-                        ? monitor.lastStatus
-                        : (monitor.running
-                            ? 'Gözegçilikde...'
-                            : 'Tamamlandy'),
+                    (monitor.running &&
+                            (monitor.lastStatus.isEmpty ||
+                                monitor.lastStatus
+                                    .toLowerCase()
+                                    .contains('tapylmady')))
+                        ? 'Gözegçilikde...'
+                        : (monitor.lastStatus.isNotEmpty
+                            ? monitor.lastStatus
+                            : (monitor.running
+                                ? 'Gözegçilikde...'
+                                : 'Tamamlandy')),
                     style: AppTextStyles.labelSm(
                       color: monitor.running
                           ? palette.secondary

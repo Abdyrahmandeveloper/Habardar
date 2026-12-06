@@ -53,10 +53,14 @@ class _TrainsTabState extends ConsumerState<TrainsTab> {
     _hasSearched = monitor.running || monitor.trains.isNotEmpty;
 
     _originController = TextEditingController(
-      text: stationNameForId(_sourceId),
+      text: monitor.source.isNotEmpty
+          ? stationNameForId(_sourceId)
+          : 'Saýla',
     );
     _destController = TextEditingController(
-      text: stationNameForId(_destId),
+      text: monitor.destination.isNotEmpty
+          ? stationNameForId(_destId)
+          : 'Saýla',
     );
     _dateController = TextEditingController(
       text: formatDisplayDateShort(_apiDate),
@@ -848,10 +852,13 @@ class _TrainResultsSection extends StatelessWidget {
             animationHeight: 195,
             fallbackIcon: Icons.train_outlined,
             child: Text(
-              lastStatus.isNotEmpty
-                  ? lastStatus
-                  : (isRunning
-                      ? 'Elýeterli biletler barlanýar...'
+              isRunning
+                  ? (lastStatus.isNotEmpty &&
+                          !lastStatus.toLowerCase().contains('tapylmady')
+                      ? lastStatus
+                      : 'Elýeterli biletler barlanýar...')
+                  : (lastStatus.isNotEmpty
+                      ? lastStatus
                       : 'Bilet tapylmady'),
               textAlign: TextAlign.center,
               style: AppTextStyles.bodyMd(

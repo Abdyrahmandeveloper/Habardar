@@ -28,9 +28,9 @@ enum AppLanguage {
 abstract final class _Strings {
   static const Map<String, Map<AppLanguage, String>> values = {
     'app_title': {
-      AppLanguage.tk: 'Demirýol',
-      AppLanguage.ru: 'Демирёл',
-      AppLanguage.en: 'Demiryol',
+      AppLanguage.tk: 'Habardar',
+      AppLanguage.ru: 'Хабардар',
+      AppLanguage.en: 'Habardar',
     },
     'nav_home': {
       AppLanguage.tk: 'Baş sahypa',

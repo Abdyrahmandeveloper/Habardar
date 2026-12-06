@@ -46,8 +46,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Demirýol'), findsOneWidget);
-      expect(find.text('Demirýola giriş'), findsOneWidget);
+      expect(find.text('Habardar'), findsOneWidget);
+      expect(find.text('Habardara giriş'), findsOneWidget);
 
       // Toggle dark mode from SignIn header.
       await tester.tap(find.byIcon(Icons.dark_mode_outlined));
@@ -237,7 +237,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Ulgamdan çyk'));
       await tester.pumpAndSettle();
-      expect(find.text('Demirýola giriş'), findsOneWidget);
+      expect(find.text('Habardara giriş'), findsOneWidget);
     },
   );
 
