@@ -23,13 +23,12 @@ class SignInScreen extends ConsumerStatefulWidget {
 }
 
 class _SignInScreenState extends ConsumerState<SignInScreen> {
-  static const String _defaultPhone = '65 25 47 66';
   static const int _resendCooldownSeconds = 45;
 
   bool _isOtpStep = false;
   bool _isSubmitting = false;
   String? _inlineError;
-  String _activePhone8 = '65254766';
+  String _activePhone8 = '';
   int _resendSecondsRemaining = 0;
   Timer? _resendTimer;
 
@@ -44,7 +43,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   void initState() {
     super.initState();
-    _phoneController = TextEditingController(text: _defaultPhone);
+    _phoneController = TextEditingController();
     _phoneFocusNode = FocusNode()
       ..addListener(() {
         if (mounted && _isPhoneFocused != _phoneFocusNode.hasFocus) {
@@ -279,6 +278,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
     if (_inlineError != null) {
       setState(() => _inlineError = null);
+    }
+
+    final otp = _otpControllers.map((c) => c.text.trim()).join();
+    if (otp.length == 6 &&
+        RegExp(r'^\d{6}$').hasMatch(otp) &&
+        !_isSubmitting) {
+      _verifyOtp();
     }
   }
 
@@ -740,6 +746,7 @@ class _PhoneStepSection extends StatelessWidget {
                           focusNode: focusNode,
                           keyboardType: TextInputType.phone,
                           textInputAction: TextInputAction.done,
+                          autofillHints: const [AutofillHints.telephoneNumber],
                           maxLength: 14,
                           onSubmitted: (_) => onSubmit(),
                           style: AppTextStyles.titleMd(
@@ -974,6 +981,7 @@ class _OtpDigitBox extends StatelessWidget {
           controller: controller,
           focusNode: focusNode,
           keyboardType: TextInputType.number,
+          autofillHints: const [AutofillHints.oneTimeCode],
           textAlign: TextAlign.center,
           maxLength: 6,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],

@@ -59,6 +59,8 @@ void main() {
       expect(signInScaffold.backgroundColor, AppColors.darkSurface);
 
       // ── Phone -> OTP ──────────────────────────────────────────────────────
+      await tester.enterText(find.byType(TextField), '65254766');
+      await tester.pump();
       await tester.tap(find.text('Dowam et'));
       await tester.pumpAndSettle();
       expect(find.text('Tassykla we gir'), findsOneWidget);
@@ -68,8 +70,6 @@ void main() {
         await tester.enterText(otpFields.at(i), '${i + 1}');
         await tester.pump();
       }
-
-      await tester.tap(find.text('Tassykla we gir'));
       await tester.pumpAndSettle();
 
       // ── Home Tab ──────────────────────────────────────────────────────────
