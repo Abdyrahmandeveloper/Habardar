@@ -31,7 +31,10 @@ Future<void> main() async {
 
   final preferences = await SharedPreferences.getInstance();
   final alertService = LocalAlertService();
-  await alertService.initialize();
+  final initialLanguage = AppLanguage.fromShortCode(
+    preferences.getString(SettingsKeys.language),
+  );
+  await alertService.initialize(language: initialLanguage);
 
   final DemiryolApiService apiService;
   if (ApiConfig.explicitBaseUrl.isNotEmpty) {

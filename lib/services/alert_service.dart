@@ -2,14 +2,18 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../core/app_localizations.dart';
+
 /// Platform seam for the ticket alarm. The real implementation is installed in
 /// `main()`; tests and unsupported platforms get [NoopAlertService].
 abstract interface class AlertService {
-  Future<void> initialize();
-
   /// Asks for notification permission (Android 13+/iOS). Returns false when
   /// the user declined; the alarm still plays while the app is in foreground.
   Future<bool> ensurePermissions();
+
+  /// Prepares the notification channel. [language] selects the localized
+  /// channel name/description shown in system settings.
+  Future<void> initialize({AppLanguage language = AppLanguage.tk});
 
   /// Shows a heads-up notification with the alarm sound and starts looping the
   /// in-app alarm tone until [stopAlarmPlayback] is called.
@@ -29,7 +33,7 @@ final class NoopAlertService implements AlertService {
   const NoopAlertService();
 
   @override
-  Future<void> initialize() async {}
+  Future<void> initialize({AppLanguage language = AppLanguage.tk}) async {}
 
   @override
   Future<bool> ensurePermissions() async => true;
@@ -58,10 +62,21 @@ final class LocalAlertService implements AlertService {
        _player = player ?? AudioPlayer(playerId: 'demiryol_ticket_alarm');
 
   static const String channelId = 'bilet_alarm_v1';
-  static const String channelName = 'Bilet duýduryşlary';
-  static const String channelDescription =
-      'Bilet çykanda sesli we titrewük duýduryş';
   static const String alarmRawResource = 'alarm';
+
+  AppLanguage _language = AppLanguage.tk;
+
+  String get channelName => switch (_language) {
+        AppLanguage.tk => 'Bilet duýduryşlary',
+        AppLanguage.ru => 'Оповещения о билетах',
+        AppLanguage.en => 'Ticket alerts',
+      };
+
+  String get channelDescription => switch (_language) {
+        AppLanguage.tk => 'Bilet çykanda sesli we titrewük duýduryş',
+        AppLanguage.ru => 'Звуковое и виброоповещение о билетах',
+        AppLanguage.en => 'Sound and vibration alert when tickets appear',
+      };
   static const int alarmNotificationId = 9001;
 
   final FlutterLocalNotificationsPlugin _plugin;
@@ -80,7 +95,8 @@ final class LocalAlertService implements AlertService {
           defaultTargetPlatform == TargetPlatform.macOS);
 
   @override
-  Future<void> initialize() async {
+  Future<void> initialize({AppLanguage language = AppLanguage.tk}) async {
+    _language = language;
     if (_initialized) return;
     _initialized = true;
     if (!_platformSupportsNotifications) return;
