@@ -162,7 +162,7 @@ void main() {
         'payUrl': 'https://railway.gov.tm/booking/pay?mdOrder=1',
       });
       expect(book.preferredPaymentUrl,
-          'https://railway.gov.tm/booking/pay?mdOrder=1');
+          'https://mpi.gov.tm/pay');
 
       final tickets = TicketsResponse.fromJson({
         'ok': true,

@@ -808,7 +808,7 @@ final class BookTicketResponse {
   /// One code per reserved seat; empty for older single-seat responses.
   final List<String> bookingNumbers;
 
-  String get preferredPaymentUrl => payUrl.isNotEmpty ? payUrl : formUrl;
+      String get preferredPaymentUrl => formUrl.isNotEmpty ? formUrl : payUrl;
 }
 
 @immutable

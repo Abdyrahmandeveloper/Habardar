@@ -211,7 +211,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         urlGateway.launchedUrls,
-        contains('https://railway.gov.tm/booking/pay?mdOrder=abc&bank=altyn'),
+        contains('https://mpi.gov.tm/payment/test?mdOrder=abc'),
       );
 
       // Navigate to Tickets tab via confirmation button.

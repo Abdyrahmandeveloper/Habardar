@@ -160,6 +160,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           context,
           'Bron döredildi: ${value.bookingNumber}',
         );
+        // Site (Python prototipi) gibi: rezervasyon bitince otomatik olarak
+        // gercek odeme (banka) sayfasina yonlendir.
+        if (value.preferredPaymentUrl.isNotEmpty) {
+          unawaited(_performOpenPayment(value.preferredPaymentUrl));
+        }
       case Err(:final failure):
         final message = describeApiFailure(failure);
         setState(() {
