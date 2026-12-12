@@ -61,8 +61,9 @@ final class LocalAlertService implements AlertService {
   }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
        _player = player ?? AudioPlayer(playerId: 'demiryol_ticket_alarm');
 
-  static const String channelId = 'bilet_alarm_v2';
+  static const String channelId = 'bilet_alarm_v3';
   static const String alarmRawResource = 'alarm';
+  static const String smallIcon = 'ic_stat_alarm';
 
   AppLanguage _language = AppLanguage.tk;
 
@@ -98,10 +99,12 @@ final class LocalAlertService implements AlertService {
   Future<void> initialize({AppLanguage language = AppLanguage.tk}) async {
     _language = language;
     if (_initialized) return;
-    _initialized = true;
-    if (!_platformSupportsNotifications) return;
+    if (!_platformSupportsNotifications) {
+      _initialized = true;
+      return;
+    }
 
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android = AndroidInitializationSettings(smallIcon);
     const darwin = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
@@ -116,6 +119,7 @@ final class LocalAlertService implements AlertService {
           macOS: darwin,
         ),
       );
+      _initialized = true;
 
       final androidPlugin = _plugin
           .resolvePlatformSpecificImplementation<
@@ -136,6 +140,7 @@ final class LocalAlertService implements AlertService {
         );
       }
     } catch (error, stackTrace) {
+      // Keep `_initialized` false so the next alarm retries the setup.
       debugPrint('Notification init failed: $error\n$stackTrace');
     }
   }
@@ -188,6 +193,7 @@ final class LocalAlertService implements AlertService {
             channelDescription: channelDescription,
             importance: Importance.max,
             priority: Priority.max,
+            icon: smallIcon,
             category: AndroidNotificationCategory.alarm,
             playSound: true,
             sound: const RawResourceAndroidNotificationSound(alarmRawResource),
@@ -232,12 +238,19 @@ final class LocalAlertService implements AlertService {
 
   @override
   Future<void> stopAlarmPlayback() async {
-    if (!_alarmPlaying) return;
-    _alarmPlaying = false;
+    if (_alarmPlaying) {
+      _alarmPlaying = false;
+      try {
+        await _player.stop();
+      } catch (error, stackTrace) {
+        debugPrint('Stopping alarm tone failed: $error\n$stackTrace');
+      }
+    }
+    // The user is back in the app, so drop the sticky alarm notification too.
     try {
-      await _player.stop();
+      await _plugin.cancel(id: alarmNotificationId);
     } catch (error, stackTrace) {
-      debugPrint('Stopping alarm tone failed: $error\n$stackTrace');
+      debugPrint('Cancelling alarm notification failed: $error\n$stackTrace');
     }
   }
 
