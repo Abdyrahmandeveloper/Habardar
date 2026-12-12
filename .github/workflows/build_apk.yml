@@ -70,8 +70,8 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
-      - name: Build release APK (universal)
-        run: flutter build apk --release
+      - name: Build release APK (64-bit only)
+        run: flutter build apk --release --target-platform=android-arm64
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
