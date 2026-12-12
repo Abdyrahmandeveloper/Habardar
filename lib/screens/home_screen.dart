@@ -86,8 +86,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
   late final TextEditingController _dateController;
   late final TextEditingController _classController;
 
-  String _sourceId = '17';
-  String _destId = '49';
+  String _sourceId = '';
+  String _destId = '';
   late String _apiDate;
   String _wagonClass = '';
 
@@ -96,8 +96,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
     super.initState();
     final monitor = ref.read(monitorNotifierProvider);
     final clock = ref.read(clockProvider);
-    _sourceId = monitor.source.isNotEmpty ? monitor.source : '17';
-    _destId = monitor.destination.isNotEmpty ? monitor.destination : '49';
+    _sourceId = monitor.source;
+    _destId = monitor.destination;
     _apiDate = monitor.date.isNotEmpty
         ? monitor.date
         : formatApiDate(clock.now().add(const Duration(days: 1)));
@@ -202,6 +202,14 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
     final resolvedDst =
         resolveStationId(_destController.text) ?? _destId;
 
+    if (resolvedSrc.isEmpty || resolvedDst.isEmpty) {
+      showAppAlert(
+        context,
+        'Ugraýan we barýan stansiýalary saýlaň.',
+        isError: true,
+      );
+      return;
+    }
     if (resolvedSrc == resolvedDst) {
       showAppAlert(
         context,

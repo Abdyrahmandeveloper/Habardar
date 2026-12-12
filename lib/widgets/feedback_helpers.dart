@@ -355,9 +355,18 @@ class _StationPickerSheetState extends State<_StationPickerSheet> {
     final screenHeight = MediaQuery.sizeOf(context).height;
     final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
     final allStations = _stationsState.stations;
-    final filtered = allStations
+    var filtered = allStations
         .where((s) => stationMatchesQuery(s, _query))
-        .toList(growable: false);
+        .toList();
+    // Pin the currently selected station to the very top of the list.
+    if (widget.selectedId.isNotEmpty && _query.trim().isEmpty) {
+      final selectedIdx =
+          filtered.indexWhere((s) => s.id == widget.selectedId);
+      if (selectedIdx > 0) {
+        final selected = filtered.removeAt(selectedIdx);
+        filtered = [selected, ...filtered];
+      }
+    }
     final listHeight = math.min(440.0, screenHeight * 0.56);
 
     return Padding(

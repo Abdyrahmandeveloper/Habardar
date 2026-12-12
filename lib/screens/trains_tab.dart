@@ -34,8 +34,8 @@ class _TrainsTabState extends ConsumerState<TrainsTab> {
   bool _hasSearched = false;
   int _passengers = 1;
 
-  String _sourceId = '17';
-  String _destId = '49';
+  String _sourceId = '';
+  String _destId = '';
   late String _apiDate;
 
   @override
@@ -46,8 +46,8 @@ class _TrainsTabState extends ConsumerState<TrainsTab> {
     final today = clock.now();
     final todayApi = formatApiDate(today);
 
-    _sourceId = monitor.source.isNotEmpty ? monitor.source : '17';
-    _destId = monitor.destination.isNotEmpty ? monitor.destination : '49';
+    _sourceId = monitor.source;
+    _destId = monitor.destination;
     _apiDate = monitor.date.isNotEmpty ? monitor.date : todayApi;
     _isTodaySelected = _apiDate == todayApi;
     _hasSearched = monitor.running || monitor.trains.isNotEmpty;
@@ -160,6 +160,14 @@ class _TrainsTabState extends ConsumerState<TrainsTab> {
     final resolvedDst =
         resolveStationId(_destController.text) ?? _destId;
 
+    if (resolvedSrc.isEmpty || resolvedDst.isEmpty) {
+      showAppAlert(
+        context,
+        'Ugraýan we barýan stansiýalary saýlaň.',
+        isError: true,
+      );
+      return;
+    }
     if (resolvedSrc == resolvedDst) {
       showAppAlert(
         context,
